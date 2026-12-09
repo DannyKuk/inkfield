@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SiteHeader } from "@/components/site-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ApiError, createApi } from "@/lib/api";
 import {
@@ -38,23 +39,26 @@ export function UsagePage() {
   }, []);
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
-      <h1 className="font-heading text-2xl">Model usage</h1>
-      {state.kind === "loading" && <p>Loading…</p>}
-      {state.kind === "off" && (
-        <Alert>
-          <AlertTitle>The usage page is off</AlertTitle>
-          <AlertDescription>Set USAGE_DASHBOARD=on in .env and restart the backend.</AlertDescription>
-        </Alert>
-      )}
-      {state.kind === "error" && (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load the usage</AlertTitle>
-          <AlertDescription>{state.message}</AlertDescription>
-        </Alert>
-      )}
-      {state.kind === "ok" && <Report report={state.report} />}
-    </main>
+    <>
+      <SiteHeader />
+      <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
+        <h1 className="font-heading text-2xl">Model usage</h1>
+        {state.kind === "loading" && <p>Loading…</p>}
+        {state.kind === "off" && (
+          <Alert>
+            <AlertTitle>The usage page is off</AlertTitle>
+            <AlertDescription>Set USAGE_DASHBOARD=on in .env and restart the backend.</AlertDescription>
+          </Alert>
+        )}
+        {state.kind === "error" && (
+          <Alert variant="destructive">
+            <AlertTitle>Could not load the usage</AlertTitle>
+            <AlertDescription>{state.message}</AlertDescription>
+          </Alert>
+        )}
+        {state.kind === "ok" && <Report report={state.report} />}
+      </main>
+    </>
   );
 }
 

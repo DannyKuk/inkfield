@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { spendLine, type Totals, type UsageReport } from "@/lib/usage";
+vi.mock("next/navigation", () => ({ usePathname: () => "/usage" }));
+
 import { UsagePage } from "./usage-page";
 
 const fetchMock = vi.fn();
@@ -73,6 +75,15 @@ test("shows the totals, the groupings and the latest calls", async () => {
   expect(fetchMock.mock.calls[0][0]).toMatch(/\/usage\?latest=50$/);
 });
 
+test("shows the site header with the Usage link active", async () => {
+  fetchMock.mockResolvedValue(json(report));
+  render(<UsagePage />);
+  expect(screen.getByRole("banner")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Evals" })).not.toHaveAttribute("aria-current");
+  await screen.findByRole("region", { name: "Totals" });
+});
+
 test("says the page is off when the backend answers 404", async () => {
   fetchMock.mockResolvedValue(json({ error: { code: "not_found", message: "not found" } }, 404));
   render(<UsagePage />);
@@ -95,18 +106,20 @@ test("the spend line scales to the dearest day", () => {
   expect(spendLine([], 100, 50)).toEqual([]);
 });
 
-test("nothing in the app links to the usage page", () => {
+test("no file of the showcase links to the usage page", () => {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(tsx?|mdx?)$/.test(name)) files.push(path);
+      else if (/\.(tsx?|mdx?)$/.test(name) && !name.includes(".test.")) files.push(path);
     }
   };
-  walk(join(__dirname, ".."));
-  const linking = files.filter(
-    (f) => !/(\.test\.|[\\/]app[\\/]usage[\\/]|[\\/]lib[\\/]api\.ts$)/.test(f) && /["'`]\/usage\b/.test(readFileSync(f, "utf8")),
-  );
+  const src = join(__dirname, "..");
+  walk(join(src, "components", "showcase"));
+  walk(join(src, "lib", "showcase"));
+  for (const name of readdirSync(join(src, "app"))) if (name.includes(".showcase.")) files.push(join(src, "app", name));
+  expect(files.length).toBeGreaterThan(3);
+  const linking = files.filter((f) => /["'`]\/usage\b/.test(readFileSync(f, "utf8")));
   expect(linking).toEqual([]);
 });

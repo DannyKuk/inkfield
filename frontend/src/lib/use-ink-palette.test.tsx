@@ -4,7 +4,7 @@ import { DrawPage } from "@/components/draw-page";
 import { LIGHT_INK } from "@/lib/ink-model";
 import { useInkPalette } from "./use-ink-palette";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/" }));
 
 afterEach(() => vi.unstubAllGlobals());
 

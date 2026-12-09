@@ -11,7 +11,7 @@ vi.mock("@/components/three-scene", () => ({
 vi.mock("@/lib/webgl", () => ({ useWebgl: () => true }));
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) =>

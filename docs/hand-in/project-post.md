@@ -12,9 +12,6 @@ What it does
 
 Inkfield is for people who are not level designers and want to try a map idea. You take a photo of a sketch or draw in the browser. Code reads the walls, cover and the A, B and X markers and checks 12 map rules: spawns far apart, no spawn camping, passages wide enough and more. Then two bot teams play 4,000 rounds each way. If the map is unfair, an agent proposes the smallest change that helps, starting with spawns and changing walls last. You see one to three options with numbers and approve one or skip. Nothing on your drawing changes without your OK. At the end Blender builds a themed scene (Industrial or Desert) that you walk through in the browser and export as .glb.
 
-[Image: project-post-fix-card.png]
-A fix card in the app: round 2 proposes moving the objective. A wins 52.6% over both arrangements instead of 64.1%, both arrangements land in the fair band, and nothing on your map changes until you approve or skip.
-
 How the AI works
 
 - Code does everything it can check. OpenCV reads the sketch, the rules and the bots are plain code, and none of them calls a model.
@@ -32,9 +29,6 @@ How I know it works
 - Rules: 1,456 of 1,458 example cases pass.
 - Fix agent: four models met the goal in 23 to 24 of 24 sessions; random changes in 11 of 24.
 - Safety: 0 of 23 prompt-injection checks followed, 0 metadata items left in uploaded photos, 0 unapproved changes.
-
-[Image: project-post-evals.png]
-All four models beat random fixes. Between them it is a tie: too few runs to separate them. Change cost is how big the edits are; lower is smaller.
 
 Model spend for all evals: $10.45.
 
@@ -61,7 +55,7 @@ Code (MIT): https://github.com/DannyKuk/inkfield
 ## To fill in when posting
 
 - [ ] Cover image: upload `project-post-cover.png`
-- [ ] Inline images: fix card, flow, evals, scene (where the `[Image: …]` lines are)
+- [ ] Inline images: flow, scene (where the `[Image: …]` lines are)
 - [ ] "Looking for": New job
 - [ ] Links: project link https://inkfield.dkwebsite.de, plus LinkedIn
 - [ ] Numbers: re-check against the README the day it is posted

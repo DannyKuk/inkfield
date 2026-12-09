@@ -33,7 +33,7 @@ export interface Beat {
   headline: string;
   lines: string[];
   /** Failing rules: the name and the check's own words. */
-  rules?: { name: string; explanation: string }[];
+  rules?: { name: string; kind: "must" | "suggest"; explanation: string }[];
   /** Bot numbers now, and before the change when the step follows one. */
   numbers?: { now: TeamA; before?: TeamA };
   card?: CardView;
@@ -110,7 +110,7 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null): Beat[] {
           eyebrow: "Check",
           headline: `${plural(step.need_work, "rule needs", "rules need")} work`,
           lines: ["Map rules in plain words, checked by code."],
-          rules: step.rules.filter((r) => !r.passed).map((r) => ({ name: r.name, explanation: r.explanation })),
+          rules: step.rules.filter((r) => !r.passed).map((r) => ({ name: r.name, kind: r.kind, explanation: r.explanation })),
         });
         break;
       case "playtest":

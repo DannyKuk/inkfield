@@ -38,6 +38,13 @@
   --tint: #e8eafb;
   --edge: var(--ink);
   --shadow: var(--ink);
+  --spawn-a: #0369a1;
+  --spawn-b: #c2410c;
+  --objective: #047857;
+  --change: #c72c82;
+  --must: #c2181d;
+  --should: #c97006;
+  --on-mark: #ffffff;
   --radius: 2px;
   --font-body: "Geist", system-ui, sans-serif;
   --font-head: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
@@ -64,6 +71,13 @@
     --tint: #1d2546;
     --edge: #6d7ca3;
     --shadow: #04060e;
+    --spawn-a: #0ea5e9;
+    --spawn-b: #f97316;
+    --objective: #10b981;
+    --change: #e04a92;
+    --must: #ff696d;
+    --should: #f59e0b;
+    --on-mark: #0c0d11;
     color-scheme: dark;
   }
   .logo-light {
@@ -303,13 +317,291 @@ h1 {
 }
 .replay-slot {
   min-height: 420px;
+  background: var(--paper);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+.replay-slot[data-replay="failed"] {
+  padding: 28px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Replay panel */
+.replay-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1.5px solid var(--line);
+}
+.replay-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.replay-stages li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--pencil);
+  border-radius: var(--radius);
+}
+.replay-stages li[data-state="done"] {
+  color: var(--ink);
+}
+.replay-stages li[data-state="now"] {
+  color: var(--ink);
+  background: var(--tint);
+}
+.replay-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--edge);
+}
+.replay-stages li:not([data-state="todo"]) .replay-dot {
+  background: var(--indigo);
+}
+.replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.replay-controls .btn {
+  min-height: 40px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+.replay-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  padding: 24px;
+}
+.replay-view {
+  position: relative;
+  flex: 1.6 1 520px;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  max-height: 72vh;
+  overflow: hidden;
   background-color: var(--paper);
   background-image: linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 20px 20px;
   border: 1.5px solid var(--edge);
   border-radius: var(--radius);
-  box-shadow: 6px 6px 0 var(--shadow);
+  cursor: grab;
+}
+.replay-view:active {
+  cursor: grabbing;
+}
+.replay-canvas,
+.replay-canvas canvas,
+.replay-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.replay-canvas canvas {
+  display: block;
+}
+.replay-photo {
+  object-fit: contain;
+  background: var(--paper);
+  cursor: default;
+}
+[hidden] {
+  display: none !important;
+}
+.replay-hint,
+.replay-status {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  background: var(--paper);
+  border: 1.5px solid var(--edge);
+  font-size: 13px;
+  pointer-events: none;
+}
+.replay-status {
+  bottom: auto;
+  top: 12px;
+}
+.replay-text {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.replay-text p {
+  margin: 0;
+}
+.replay-text .eyebrow {
+  margin: 0;
+}
+.replay-text h3 {
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.replay-text h3:focus {
+  outline: none;
+}
+.replay-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.replay-rules li {
+  display: flex;
+  flex-direction: column;
+  padding-left: 10px;
+  border-left: 3px solid var(--should);
+}
+.replay-rules li[data-kind="must"] {
+  border-left-color: var(--must);
+}
+.replay-rules b {
+  color: var(--ink);
+}
+.replay-numbers dl {
+  margin: 10px 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.replay-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.replay-row dt {
+  color: var(--pencil);
+}
+.replay-row dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--ink);
+}
+.replay-both b {
+  color: var(--ink);
+}
+.replay-track {
+  --band: color-mix(in srgb, var(--indigo) 22%, transparent);
+  position: relative;
+  flex: 0 0 96px;
+  height: 10px;
+  border: 1.5px solid var(--edge);
+  background: linear-gradient(90deg, transparent var(--lo), var(--band) var(--lo), var(--band) var(--hi), transparent var(--hi));
+}
+.replay-tick,
+.replay-was {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: var(--v);
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--indigo);
+}
+.replay-was {
+  background: var(--pencil);
+  opacity: 0.5;
+}
+.replay-small {
+  font-size: 13px;
+}
+.replay-card {
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--table);
+}
+.replay-card-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pencil);
+}
+.replay-card-label {
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+}
+.replay-card-note {
+  color: var(--indigo);
+}
+.replay-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.replay-card-actions .btn {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.replay-stamp {
+  font-size: 18px;
+  transform: rotate(-1.5deg);
+  align-self: flex-start;
+}
+@media (max-width: 640px) {
+  .replay-bar {
+    padding: 12px;
+  }
+  .replay-body {
+    padding: 12px;
+    gap: 20px;
+  }
+  .replay-stages li {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
 }
 
 /* Steps, never, evals */

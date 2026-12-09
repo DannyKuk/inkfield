@@ -7,9 +7,21 @@ const template = (): Plugin => ({
   transformIndexHtml: { order: "pre", handler: renderTemplate },
 });
 
+// three.js tests URLs with regex literals like /^https?:\/\//; written \/{2} they match the same and don't read as a link.
+const plainSlashes = (): Plugin => ({
+  name: "landing-plain-slashes",
+  generateBundle(_, bundle) {
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== "chunk") continue;
+      chunk.code = chunk.code.replaceAll("https?:\\/\\//", "https?:\\/{2}/").replaceAll("(https?:)?\\/\\//", "(https?:)?\\/{2}/");
+    }
+  },
+});
+
 export default defineConfig({
   base: "./",
-  plugins: [template()],
-  build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0 },
+  plugins: [template(), plainSlashes()],
+  // The replay's three.js chunk is about 700 kB; it loads only when the panel comes near.
+  build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 800 },
   test: { include: ["src/**/*.test.ts"], testTimeout: 60_000 },
 });

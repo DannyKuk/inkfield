@@ -101,7 +101,7 @@ Decided in #852. The "One saved run. You make the call." section plays the white
 
 Each step shows the ink model of the map its saved step names (`map`); the card shows the map as it is, and the change appears only on the step after Approve. A change (round 2's moved X, round 3's cover) is marked in the app's change colour (`--change`, magenta): a faded marker where X stood, a dashed line, a ring and a faint disc where it is now, the added cover outlined and ringed. The marks draw over the walls, so a cover behind one still shows. The `.glb` is only the last step's themed scene.
 
-**Files.** `steps.ts` turns the JSON and a choice into steps (text, numbers, view); `player.ts` runs them on a timer; `panel.ts` is the page part (stages, text, numbers, card, buttons); `diff.ts` finds the change between two maps. `viewer.ts` and `ink.ts` hold all three.js code (a port of the app's ink model) and are only reached by a dynamic `import()`. The tests run on the first four in node and jsdom; jsdom has no WebGL, so the viewer is a fake there.
+**Files.** `steps.ts` turns the JSON and a choice into steps (text, numbers, view); `player.ts` runs them on a timer; `panel.ts` is the page part (stages, text, numbers, card, buttons); `diff.ts` finds the change between two maps. `viewer.ts` and `ink.ts` hold all three.js code (a port of the app's ink model) and are only reached by a dynamic `import()`. The tests run on the first four in node and jsdom, and on `ink.ts`'s geometry (node boxes and marker positions per saved map, and the change marks per marked step); jsdom has no WebGL, so the viewer is a fake there.
 
 **Decisions.**
 

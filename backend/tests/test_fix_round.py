@@ -147,7 +147,7 @@ def test_the_map_the_outside_questions_were_asked_on_reaches_the_rule_check_tool
     score, _ = bots
     score[0] = lambda layout: (0, 0.5)
     seen = []
-    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args: seen.append(args))
+    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args, **_: seen.append(args))
     asked = PAPER.model_copy(update={"outside": []})
     fix_round(cfg, current, [asks(RULE_CHECK), said(THREE_GOOD)], asked=asked)
     assert len(seen) == 1 and seen[0][2] is asked

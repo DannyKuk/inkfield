@@ -91,7 +91,8 @@ WIDE_COVER = {"action": "add_cover", "centre": [22.5, 25.9], "size": [0.5, 5.8],
 GAP_AT = gap(2, 27.84, 5.0)
 ADD_WALL = {"action": "add_wall", "a": [50.1, 12.8], "b": [50.1, 15.5]}
 COVER_AT_X = {"action": "add_cover", "centre": [44.3, 32.6], "size": [2, 2], "height": "low"}
-CROSS_DOOR = {"action": "add_cover", "centre": [40.0, 20.0], "size": [1.5, 4], "height": "low"}
+# Fills the door, touching both wall ends.
+CROSS_DOOR = {"action": "add_cover", "centre": [40.0, 20.0], "size": [1.5, 3.4], "height": "low"}
 A_TO_OUTSIDE = {"action": "move_spawn", "spawn": "a", "to": [5.5, 30.0]}
 # name: (map, round, actions, code, the sentence the user reads); each refused by real validation
 REFUSALS = {

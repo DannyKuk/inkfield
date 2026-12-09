@@ -26,6 +26,8 @@ function BotsRound({
   layoutVersion,
   onNext,
   onFigures,
+  onLive,
+  onRedraw,
 }: {
   round: RoundFrames;
   palette: InkPalette;
@@ -35,12 +37,17 @@ function BotsRound({
   layoutVersion: number;
   onNext: (() => void) | null;
   onFigures: (figures: Object3D | null) => void;
+  onLive: (live: boolean) => void;
+  onRedraw: () => void;
 }) {
   const figures = useMemo(() => buildRoundFigures(round, palette), [round, palette]);
   const clock = useRoundClock(round);
   const { t, playing, speed } = clock.state;
   // Before the scene draws: the figures stand where the clock says.
-  useLayoutEffect(() => figures.update(t), [figures, t]);
+  useLayoutEffect(() => {
+    figures.update(t);
+    if (!playing) onRedraw(); // a seek or the stop of the clock; while playing the scene draws every frame
+  }, [figures, t, playing, onRedraw]);
   useLayoutEffect(() => {
     onFigures(figures.group);
     return () => {
@@ -48,6 +55,10 @@ function BotsRound({
       disposeModel(figures.group);
     };
   }, [figures, onFigures]);
+  useLayoutEffect(() => {
+    onLive(playing);
+    return () => onLive(false);
+  }, [playing, onLive]);
 
   const end = duration(round);
   const ended = t >= end;
@@ -113,11 +124,17 @@ export function SceneBots({
   runId,
   layoutVersion,
   onFigures,
+  onLive,
+  onRedraw,
 }: {
   runId: string;
   /** The map version on screen; rounds of any other version are not shown on it. */
   layoutVersion: number;
   onFigures: (figures: Object3D | null) => void;
+  /** True while the round plays, so the scene draws every frame. */
+  onLive: (live: boolean) => void;
+  /** Asks for one more draw, when the figures moved while paused. */
+  onRedraw: () => void;
 }) {
   const palette = useInkPalette();
   const watch = useWatchRound(runId);
@@ -137,6 +154,8 @@ export function SceneBots({
         layoutVersion={layoutVersion}
         onNext={next}
         onFigures={onFigures}
+        onLive={onLive}
+        onRedraw={onRedraw}
       />
     );
   }

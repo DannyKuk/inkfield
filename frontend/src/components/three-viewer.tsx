@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Maximize, Minimize, Play, X } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Object3D } from "three";
 import { SceneBots } from "@/components/scene-bots";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
@@ -178,6 +178,9 @@ export default function ThreeViewer({
   const [showNotes, setShowNotes] = useState(true);
   const [watching, setWatching] = useState(false);
   const [figures, setFigures] = useState<Object3D | null>(null);
+  const [roundPlaying, setRoundPlaying] = useState(false);
+  const [roundTick, setRoundTick] = useState(0);
+  const redrawRound = useCallback(() => setRoundTick((n) => n + 1), []);
   // The zones' tint hides the bots and their shots: off while they play unless asked for, and the map's own choice is kept.
   const [zonesWatching, setZonesWatching] = useState(false);
   if (watching && watchVersion === null) setWatching(false);
@@ -382,7 +385,8 @@ export default function ThreeViewer({
             sky={sky}
             theme={onScreen === INK ? null : onScreen}
             figures={watching ? figures : null}
-            live={watching && !!figures}
+            live={watching && !!figures && roundPlaying}
+            redraw={roundTick}
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}
@@ -421,7 +425,7 @@ export default function ThreeViewer({
       {/* Above the walk overlay, so the round can be paused or moved on before walking in. */}
       {model && watching && watchVersion !== null && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center">
-          <SceneBots runId={runId} layoutVersion={watchVersion} onFigures={setFigures} />
+          <SceneBots runId={runId} layoutVersion={watchVersion} onFigures={setFigures} onLive={setRoundPlaying} onRedraw={redrawRound} />
         </div>
       )}
 
@@ -472,7 +476,10 @@ export default function ThreeViewer({
           </ToggleGroup>
         )}
         {watchVersion !== null && (
-          <Button size="sm" variant={watching ? "outline" : "default"} className="shadow-sheet-sm" onClick={() => setWatching((was) => !was)}>
+          <Button size="sm" variant={watching ? "outline" : "default"} className="shadow-sheet-sm" onClick={() => {
+              setZonesWatching(false);
+              setWatching((was) => !was);
+            }}>
             {watching ? <X data-icon="inline-start" /> : <Play data-icon="inline-start" />}
             {watching ? "Stop watching" : "Watch the bots play"}
           </Button>

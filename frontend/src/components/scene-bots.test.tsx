@@ -11,11 +11,11 @@ import { ROUND, ROUNDS } from "@/lib/round-player.fixture";
 // jsdom has no WebGL: the scene is a stand-in that says which figures and overlay it was given.
 const seen = vi.hoisted(() => ({ figures: null as Object3D | null }));
 vi.mock("@/components/three-scene", () => ({
-  default: ({ figures, live, overlay, mode }: { figures?: Object3D | null; live?: boolean; overlay: Object3D | null; mode: string }) => {
+  default: ({ figures, live, redraw, overlay, mode }: { figures?: Object3D | null; live?: boolean; redraw?: number; overlay: Object3D | null; mode: string }) => {
     seen.figures = figures ?? null;
     return (
       <div data-testid="scene">
-        {mode} figures:{figures?.name ?? "none"} live:{String(!!live)} overlay:{overlay?.name ?? "none"}
+        {mode} figures:{figures?.name ?? "none"} live:{String(!!live)} overlay:{overlay?.name ?? "none"} redraw:{redraw ?? 0}
       </div>
     );
   },
@@ -147,4 +147,54 @@ test("a round that won't load says so, with Try again and Next round", async () 
   expect(await screen.findByRole("alert")).toHaveTextContent("This round couldn't be loaded.");
   await act(async () => fireEvent.click(button("Next round")));
   await waitFor(() => expect(screen.getByRole("region", { name: "Bots playing" })).toHaveTextContent("Seed 1 · B won"));
+});
+
+test("kill zones start off at every watch, whatever they were left at the time before", async () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={ZONES} watchVersion={1} />);
+  fireEvent.click(button("Watch the bots play"));
+  await waitFor(() => expect(scene()).toHaveTextContent("figures:round_figures"));
+  expect(scene()).toHaveTextContent("overlay:none");
+  fireEvent.click(button("Kill zones"));
+  expect(scene()).toHaveTextContent("overlay:kill_zones");
+  fireEvent.click(button("Stop watching"));
+  fireEvent.click(button("Watch the bots play"));
+  await waitFor(() => expect(scene()).toHaveTextContent("figures:round_figures"));
+  expect(scene()).toHaveTextContent("overlay:none");
+});
+
+test("the scene draws every frame only while the round plays; a seek while paused asks for one draw", async () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} watchVersion={1} />);
+  fireEvent.click(button("Watch the bots play"));
+  await waitFor(() => expect(scene()).toHaveTextContent("live:true"));
+  fireEvent.click(button("Pause"));
+  expect(scene()).toHaveTextContent("live:false");
+  const redraws = () => Number(/redraw:(\d+)/.exec(scene().textContent ?? "")?.[1]);
+  const before = redraws();
+  fireEvent.change(screen.getByRole("slider", { name: "Round time" }), { target: { value: "1" } });
+  expect(redraws()).toBeGreaterThan(before);
+  expect(scene()).toHaveTextContent("live:false");
+  fireEvent.change(screen.getByRole("slider", { name: "Round time" }), { target: { value: "4" } }); // the end
+  expect(scene()).toHaveTextContent("live:false");
+  fireEvent.click(button("Play again"));
+  expect(scene()).toHaveTextContent("live:true");
+});
+
+test("rounds that can't be loaded say so, with Try again", async () => {
+  answers.fail = ["/rounds"];
+  render(<ThreeViewer runId="r1" layout={LAYOUT} watchVersion={1} />);
+  fireEvent.click(button("Watch the bots play"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The rounds couldn't be loaded.");
+  expect(scene()).toHaveTextContent("figures:none");
+  answers.fail = [];
+  await act(async () => fireEvent.click(button("Try again")));
+  await waitFor(() => expect(screen.getByRole("region", { name: "Bots playing" })).toHaveTextContent("Seed 0 · A won"));
+});
+
+test("when the bots drew every round there is nothing to watch, and it says so", async () => {
+  answers.rounds = { ...ROUNDS, rounds: [] };
+  render(<ThreeViewer runId="r1" layout={LAYOUT} watchVersion={1} />);
+  fireEvent.click(button("Watch the bots play"));
+  expect(await screen.findByRole("status")).toHaveTextContent("nothing to watch");
+  expect(scene()).toHaveTextContent("figures:none");
+  expect(calls("/frames")).toHaveLength(0);
 });

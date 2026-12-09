@@ -463,10 +463,10 @@ The same rounds, on the finished map in 3D, so they can be watched from any came
 
 - **Entry:** "Watch the bots play" in the 3D viewer's toolbar, next to the look switch, once the Scene step is done. It shows only when the bots played the version the scene was built from (and that is the newest), and not over a fix card's preview. Nothing is fetched until it is pressed. It turns into "Stop watching".
 - **On the model, any look (Ink, Industrial, Desert):** a capsule per bot (0.9 m wide, 1.8 m tall, so to scale in Walk) in its spawn's colour with a dark nose for where it faces: at its target while it shoots, else along its latest move. A tinted disc under each figure makes it easy to find from Orbit and Top. A shot is a line at chest height for half a second (a hit in the kill-zone magenta and thicker, a miss thin grey); a fallen bot lies down, faded, over a magenta cross. No trails: in 3D they clutter the floor. The figures are not part of the model, so the walker walks through them and the camera framing ignores them.
-- **Kill zones** are off while the bots play (their tint hides the figures and shots); the toggle still works then, and the map keeps its own setting for after.
+- **Kill zones** are off at the start of each watch (their tint hides the figures and shots); the toggle still works then, and the map keeps its own setting for after.
 - **Sheet at the bottom centre:** play or pause (play at the end starts again), a timeline to drag, the time, Next round (cycles the rounds on offer), the round's label ("Seed 2 swapped · A won", "1 of 4 · map v5"), the bots left per side and the outcome at the end, and the speeds ½×–4×. It sits above Walk's "click to start" layer, so the round can be paused or moved on before walking in; the round keeps playing while walking, and through camera and look switches.
 - **Errors:** rounds of another version say so and show no figures; a round that won't load offers Try again and Next round.
-- **Rendering:** the scene draws every frame while watching (Orbit and Top otherwise draw on demand).
+- **Rendering:** the scene draws every frame while the round plays (Orbit and Top otherwise draw on demand); paused or at the end it draws only when something changes, and a seek while paused draws once.
 
 ### Start and draw pages (#468)
 

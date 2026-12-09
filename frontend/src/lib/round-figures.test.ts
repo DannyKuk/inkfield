@@ -1,4 +1,5 @@
-import type { Group, Mesh, MeshStandardMaterial, Object3D } from "three";
+import type { Group, InterleavedBufferAttribute, Mesh, MeshStandardMaterial, Object3D } from "three";
+import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { expect, test } from "vitest";
 import { LIGHT_INK } from "./ink-model";
 import { buildRoundFigures } from "./round-figures";
@@ -59,4 +60,17 @@ test("a shot shows as a line between the bots for a moment, a hit apart from a m
   // The same two line objects all round: no new ones per frame.
   expect(named(group, "sight_hit")).toHaveLength(1);
   expect(named(group, "sight_miss")).toHaveLength(1);
+});
+
+test("a shot's line keeps its geometry while the number of shots holds, and follows the bots", () => {
+  const { group, update } = buildRoundFigures(ROUND, LIGHT_INK);
+  const miss = named(group, "sight_miss")[0] as LineSegments2;
+  const ends = (line: LineSegments2) => Array.from((line.geometry.attributes.instanceStart as InterleavedBufferAttribute).data.array as Float32Array);
+  update(2.1);
+  const geometry = miss.geometry;
+  update(2.3);
+  expect(miss.geometry).toBe(geometry);
+  const fresh = buildRoundFigures(ROUND, LIGHT_INK);
+  fresh.update(2.3);
+  expect(ends(miss)).toEqual(ends(named(fresh.group, "sight_miss")[0] as LineSegments2));
 });

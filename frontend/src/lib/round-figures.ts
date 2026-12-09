@@ -1,4 +1,4 @@
-import { CapsuleGeometry, CircleGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from "three";
+import { CapsuleGeometry, CircleGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type InterleavedBufferAttribute } from "three";
 import type { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { RoundFrames } from "@/lib/api";
@@ -23,15 +23,25 @@ function width(lines: LineSegments2, px: number): LineSegments2 {
 function sightLines(colour: string, px: number, name: string) {
   const lines = width(fatLines([0, 0, 0, 0, 0, 0], colour, name), px);
   lines.visible = false;
+  lines.frustumCulled = false; // the segments move without the bounding sphere following
+  let segments = 0;
   return {
     lines,
     set(positions: number[]) {
       lines.visible = positions.length > 0;
       if (!lines.visible) return;
-      lines.geometry.dispose();
-      const geometry = new LineSegmentsGeometry();
-      geometry.setPositions(positions);
-      lines.geometry = geometry;
+      if (positions.length / 6 !== segments) {
+        // A new count needs a new buffer; the same count just moves the ends.
+        lines.geometry.dispose();
+        const geometry = new LineSegmentsGeometry();
+        geometry.setPositions(positions);
+        lines.geometry = geometry;
+        segments = positions.length / 6;
+        return;
+      }
+      const buffer = (lines.geometry.attributes.instanceStart as InterleavedBufferAttribute).data;
+      (buffer.array as Float32Array).set(positions);
+      buffer.needsUpdate = true;
     },
   };
 }

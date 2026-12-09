@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell";
@@ -22,6 +22,7 @@ vi.mock("@/components/three-viewer", () => ({
     killZones,
     removed,
     notice,
+    watchVersion,
   }: {
     runId: string;
     scene: Scene | null;
@@ -33,6 +34,7 @@ vi.mock("@/components/three-viewer", () => ({
     killZones: KillZones | null;
     removed: { covers: unknown[]; walls: unknown[] } | null;
     notice: ReactNode;
+    watchVersion?: number | null;
   }) => {
     if (viewer.fail) throw new Error("WebGL is not available");
     return (
@@ -47,6 +49,7 @@ vi.mock("@/components/three-viewer", () => ({
         <span data-testid="barriers">{barriers ? barriers.length : "none"}</span>
         <span data-testid="kill-zones">{killZones ? killZones.counts.flat().join(",") : "none"}</span>
         <span data-testid="removed">{removed ? `${removed.covers.length} covers ${removed.walls.length} walls` : "none"}</span>
+        <span data-testid="watch">{watchVersion ?? "none"}</span>
         {notice}
       </div>
     );
@@ -406,4 +409,28 @@ test("the run's newest layout reaches the viewer", async () => {
   serve({ layout: { version: 7 }, scenes: [SCENE] });
   render(<ThreePanel runId="r1" events={[read, started, finished]} />);
   expect(await screen.findByTestId("layout-version")).toHaveTextContent("7");
+});
+
+test("the bots' rounds can be watched on the scene only when the bots played the scene's map, and not over a card's preview", async () => {
+  const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+  serve({ scenes: [SCENE], playtest: { layout_version: 2, kill_zones } });
+  const events = [read, done("check"), done("playtest"), started, finished];
+  const { rerender } = render(<ThreePanel runId="r1" events={events} />);
+  await waitFor(() => expect(screen.getByTestId("watch")).toHaveTextContent("2"));
+  rerender(<ThreePanel runId="r1" events={events} preview={{ id: "option_1", label: "Move spawn B 4 m up", layout: { version: 9 } as unknown as Layout }} />);
+  expect(screen.getByTestId("watch")).toHaveTextContent("none");
+});
+
+test("no watching before the scene is built, or when the bots played an older map", async () => {
+  const kill_zones: KillZones = { cell_m: 2, cols: 2, rows: 1, counts: [[3, 1]] };
+  serve({ playtest: { layout_version: 2, kill_zones } });
+  render(<ThreePanel runId="r1" events={[read, done("check"), done("playtest")]} />);
+  await waitFor(() => expect(screen.getByTestId("kill-zones")).toHaveTextContent("3,1"));
+  expect(screen.getByTestId("watch")).toHaveTextContent("none");
+  cleanup();
+
+  serve({ scenes: [SCENE], playtest: { layout_version: 1, kill_zones } });
+  render(<ThreePanel runId="r1" events={[read, done("check"), done("playtest"), started, finished]} />);
+  await waitFor(() => expect(screen.getByTestId("viewer")).toHaveTextContent("desert"));
+  expect(screen.getByTestId("watch")).toHaveTextContent("none");
 });

@@ -31,6 +31,10 @@ export interface SceneProps {
   model: Object3D;
   /** Drawn on the model but never in the way: kill zones. */
   overlay?: Object3D | null;
+  /** Moving pieces over the model (the bots of a round), never in the way of the walker or the camera framing. */
+  figures?: Object3D | null;
+  /** Draw every frame, for pieces that move on their own clock. */
+  live?: boolean;
   /** Lies on the floor under everything else and is never in the way: the sketch photo. */
   underlay?: Object3D | null;
   /** The failed rules' own spots: their boxes (page elements, by key) are moved onto them each frame. */
@@ -94,6 +98,7 @@ function Redraw({
   model,
   overlay,
   underlay,
+  figures,
   sky,
   tick,
   look,
@@ -101,12 +106,13 @@ function Redraw({
   model: Object3D;
   overlay: Object3D | null;
   underlay: Object3D | null;
+  figures: Object3D | null;
   sky: string | null;
   tick?: number;
   look: unknown;
 }) {
   const invalidate = useThree((state) => state.invalidate);
-  useEffect(() => invalidate(), [invalidate, model, overlay, underlay, sky, tick, look]);
+  useEffect(() => invalidate(), [invalidate, model, overlay, underlay, figures, sky, tick, look]);
   return null;
 }
 
@@ -208,7 +214,7 @@ export function WalkRig({
 }
 
 // The Canvas, the lights and the camera controls; the toolbar and messages live in `ThreeViewer`.
-export default function ThreeScene({ model, overlay = null, underlay = null, dots = [], dotBoxes, frame, notesShown = false, sky, theme = null, mode, redraw, onLockChange, lockRef, onWalk }: SceneProps) {
+export default function ThreeScene({ model, overlay = null, underlay = null, figures = null, live = false, dots = [], dotBoxes, frame, notesShown = false, sky, theme = null, mode, redraw, onLockChange, lockRef, onWalk }: SceneProps) {
   const dark = useDarkMode();
   const look = useMemo(() => (theme ? sceneLook(theme, dark, sky) : null), [theme, dark, sky]);
   const box = useMemo(() => new Box3().setFromObject(model), [model]);
@@ -222,7 +228,7 @@ export default function ThreeScene({ model, overlay = null, underlay = null, dot
     <Canvas
       camera={{ fov: FOV_DEG, near: 0.1, far: 2000 }}
       gl={{ alpha: true, antialias: true }}
-      frameloop={mode === "walk" ? "always" : "demand"}
+      frameloop={mode === "walk" || live ? "always" : "demand"}
       shadows={look ? "percentage" : false}
     >
       {look ? (
@@ -239,7 +245,8 @@ export default function ThreeScene({ model, overlay = null, underlay = null, dot
       {frame && mode !== "walk" && <ViewOffset frame={frame} columnShown={notesShown} />}
       {underlay && <primitive object={underlay} />}
       {overlay && <primitive object={overlay} />}
-      <Redraw model={model} overlay={overlay} underlay={underlay} sky={sky} tick={redraw} look={look} />
+      {figures && <primitive object={figures} />}
+      <Redraw model={model} overlay={overlay} underlay={underlay} figures={figures} sky={sky} tick={redraw} look={look} />
       {mode !== "walk" ? (
         <OrbitRig key={mode} box={box} top={mode === "top"} frame={frame} />
       ) : (

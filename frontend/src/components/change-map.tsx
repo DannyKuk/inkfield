@@ -93,31 +93,31 @@ function ChangeUnderlay({
 function OldSpot({ marker, from, to, unit }: { marker: MarkerKey; from: Point; to: Point; unit: number }) {
   const line = unit / 90;
   const r = unit / 33;
+  const ring = r * 0.75; // smaller than the marker, so it still reads next to it
   const [fx, fy] = from;
   const [tx, ty] = to;
   const far = Math.hypot(tx - fx, ty - fy);
   const [dx, dy] = far > 0 ? [(tx - fx) / far, (ty - fy) / far] : [0, 0];
-  // The head points at the new marker and stops short of its letter.
-  const tip: Point = [tx - dx * r * 0.65, ty - dy * r * 0.65];
-  const reach = Math.max(far - r * 0.65, 0);
-  const head = Math.min(r * 0.9, reach * 0.5);
+  // The head points at the new marker and stops at its edge, so it never crosses the letter.
+  const tip: Point = [tx - dx * r * 1.05, ty - dy * r * 1.05];
+  const reach = Math.max(far - r * 1.05, 0);
+  const head = Math.min(r * 0.7, reach * 0.6);
   const base: Point = [tip[0] - dx * head, tip[1] - dy * head];
   const side: Point = [-dy * head * 0.6, dx * head * 0.6];
-  const dash = `${line * 2} ${line * 1.5}`;
+  const dash = `${line * 1.2} ${line}`;
   return (
     <g data-kind="ghost-marker" data-marker={marker} className={OUTLINE}>
       {marker === "objective" ? (
-        <rect x={fx - r} y={fy - r} width={r * 2} height={r * 2} rx={r * 0.25} strokeWidth={line * 1.5} strokeDasharray={dash} className="fill-none" />
+        <rect x={fx - ring} y={fy - ring} width={ring * 2} height={ring * 2} rx={ring * 0.25} strokeWidth={line} strokeDasharray={dash} className="fill-none" />
       ) : (
-        <circle cx={fx} cy={fy} r={r} strokeWidth={line * 1.5} strokeDasharray={dash} className="fill-none" />
+        <circle cx={fx} cy={fy} r={ring} strokeWidth={line} strokeDasharray={dash} className="fill-none" />
       )}
       {far > 0 && (
         <g data-kind="move-arrow">
-          <circle cx={fx} cy={fy} r={line * 1.6} strokeWidth={0} className="fill-change" />
-          <line x1={fx} y1={fy} x2={base[0]} y2={base[1]} strokeWidth={line * 1.5} strokeLinecap="round" />
+          <line x1={fx} y1={fy} x2={base[0]} y2={base[1]} strokeWidth={line} strokeLinecap="round" />
           <polygon
             points={pointsAttr([tip, [base[0] + side[0], base[1] + side[1]], [base[0] - side[0], base[1] - side[1]]])}
-            strokeWidth={line}
+            strokeWidth={line * 0.5}
             strokeLinejoin="round"
             className="fill-change"
           />
@@ -148,7 +148,7 @@ function ChangeOutline({
   const gone = { walls: diff.removedWalls, covers: diff.removedCovers };
   const fresh = { walls: diff.addedWalls, covers: diff.addedCovers };
   const shown = view === "before" ? gone : fresh;
-  const size = unit / 40;
+  const size = unit / 30;
   return (
     <g data-testid="change-outline" data-view={view} pointerEvents="none">
       {ghost && diff.moved.map(({ key, from, to }) => <OldSpot key={`old-${key}`} marker={key} from={from} to={to} unit={unit} />)}
@@ -221,7 +221,11 @@ function ChangeOutline({
       {lanes.map((lane, i) => {
         const text = walkLabel(lane);
         if (!text) return null;
-        const [x, y] = pointAlong(lane.points, lane.spawn === "A" ? 0.4 : 0.6);
+        // Each label sits on the side of its walk facing away from the other walk, so they do not cover each other.
+        const [x, py] = pointAlong(lane.points, 0.5);
+        const other = lanes.find((l) => l !== lane && l.kind === "walk" && walkLabel(l));
+        const away = other && pointAlong(other.points, 0.5)[1] < py ? 1 : -1;
+        const y = py + away * size * 0.9;
         return (
           <text
             key={`label-${i}`}

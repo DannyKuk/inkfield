@@ -4,6 +4,10 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A wall through a cover is cut, the longer piece kept (#898), replayed 2026-12-09, no model call
+
+Two ideas of round 5 of the whiteboard run that #888 refused ("the new wall would run through the low cover right of X") are cut at the cover, as the user decided after a live run ([rule](../decisions/fix-overlap.md#a-wall-through-a-cover-is-cut-2026-12-09-898)). The 11.9 m wall 5.6 m from X becomes a 6.7 m wall, is played by the bots and misses the aim. The two-wall idea has its second wall cut to 2.1 m, then breaks rule 9 ("Passages wide enough") and is not played. The round still finds no card; requests (9 and 10) and ledger ($0.020741) as before. No request to Luna changed: **$0**. The other three runs replay unchanged. `bot_games.json` was recorded again (clean file): 4 games added, none changed.
+
 ## A new wall or cover may touch a cover, not run into it (#888), replayed 2026-12-09, no re-record
 
 Round 5 of the whiteboard run validates walls the agent drew through the low cover right of X ([rule](../decisions/fix-overlap.md)). Two of its ideas, which main played (their walls cut rule 8's line, 36.4 m) and the bots judged as missing the aim, are now refused with "the new wall would run through the low cover right of X", so 8 games fewer are played. Its three-wall idea plays with the two walls in the cover trimmed to its edges (4 m and 4 m → 2.8 m and 2.1 m); it still misses the aim. No request to Luna changed, so every request replays and nothing was re-recorded: **$0** (the user had OK'd about $0.021). Same rounds, cards (none in rounds 5 and 6), requests (9 and 10) and ledger ($0.020741). The paper, no cover on A and X near B runs replay unchanged. `bot_games.json` was recorded again, as `fixes/rank.py` is part of the bots' fingerprint.

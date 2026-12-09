@@ -1,4 +1,4 @@
-"""How far a fix's new wall or cover runs into a cover; a new wall's end inside one is trimmed."""
+"""How far a fix's new wall or cover runs into a cover; a new wall is trimmed or cut at one."""
 
 import heapq
 import math
@@ -14,6 +14,7 @@ TOUCH_M: float = load_config()["validation"]["touch_m"]
 _HALF = WALL_THICKNESS_M / 2
 _PRECISION_M = 0.0005  # of the circle's radius
 _EPS = 1e-6
+_EDGE_M = 0.01  # an end this close to a cover's edge counts as on it, not inside
 
 
 def _inside(p: Point, pts: list[Point]) -> bool:
@@ -35,6 +36,11 @@ def _depth(p: Point, pts: list[Point]) -> float:
     """Distance to the outline, negative outside."""
     edge = min(_to_segment(p, pts[i - 1], pts[i]) for i in range(len(pts)))
     return edge if _inside(p, pts) else -edge
+
+
+def _within(p: Point, cover: list[Point]) -> bool:
+    """Strictly inside the cover: a point on its edge is not, whichever side the edge is on."""
+    return _inside(p, cover) and _depth(p, cover) > _EDGE_M
 
 
 def strip(a: Point, b: Point) -> list[Point]:
@@ -128,6 +134,65 @@ def _back_to_edge(keep: Point, end: Point, cover: list[Point]) -> Point:
     return (round(keep[0] + best * dx, 2), round(keep[1] + best * dy, 2))
 
 
+def _inside_spans(a: Point, b: Point, cover: list[Point]) -> list[tuple[float, float]]:
+    """The stretches (as 0 to 1 along a to b) where the wall's centre line is inside the cover."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    cuts = {0.0, 1.0}
+    for (px, py), (qx, qy) in zip(cover, [*cover[1:], cover[0]], strict=True):
+        ex, ey = qx - px, qy - py
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-12:
+            continue
+        t = ((px - a[0]) * ey - (py - a[1]) * ex) / den
+        s = ((px - a[0]) * dy - (py - a[1]) * dx) / den
+        if 0 <= t <= 1 and 0 <= s <= 1:
+            cuts.add(t)
+    ts = sorted(cuts)
+    return [
+        (t0, t1)
+        for t0, t1 in zip(ts, ts[1:], strict=False)
+        if _within((a[0] + dx * (t0 + t1) / 2, a[1] + dy * (t0 + t1) / 2), cover)
+    ]
+
+
+def _longest_piece(a: Point, b: Point, spans: list[tuple[float, float]]) -> tuple[Point, Point]:
+    """The longest part of the wall left once the spans are cut out, cut ends rounded to the cm."""
+    pieces: list[tuple[float, float]] = []
+    start = 0.0
+    for t0, t1 in sorted(spans):
+        if t0 > start + _EPS:
+            pieces.append((start, t0))
+        start = max(start, t1)
+    if start < 1 - _EPS:
+        pieces.append((start, 1.0))
+    t0, t1 = max(pieces, key=lambda p: round(p[1] - p[0], 9), default=(0.0, 1.0))
+
+    def at(t: float) -> Point:
+        if t <= 0:
+            return a
+        if t >= 1:
+            return b
+        return (round(a[0] + t * (b[0] - a[0]), 2), round(a[1] + t * (b[1] - a[1]), 2))
+
+    return at(t0), at(t1)
+
+
+def _cut(a: Point, b: Point, covers: list[list[Point]]) -> tuple[Point, Point]:
+    """The wall cut at the covers it runs through, the longest piece kept; the same piece (the one
+    nearer the lower end point on a tie) whichever way the wall is drawn."""
+    flip = b < a
+    p, q = (b, a) if flip else (a, b)
+    spans = [
+        span
+        for cover in covers
+        if not _within(p, cover) and not _within(q, cover) and wall_over_touch(p, q, cover)
+        for span in _inside_spans(p, q, cover)
+    ]
+    if spans:
+        p, q = _longest_piece(p, q, spans)
+    return (q, p) if flip else (p, q)
+
+
 def _trim(i: int, act: AddWall, covers: list[list[Point]]) -> AddWall:
     a, b = act.a, act.b
     for _ in range(len(covers)):
@@ -140,6 +205,7 @@ def _trim(i: int, act: AddWall, covers: list[list[Point]]) -> AddWall:
             moved = True
         if not moved:
             break
+    a, b = _cut(a, b, covers)
     if (a, b) == (act.a, act.b):
         return act
     try:
@@ -155,7 +221,8 @@ def _trim(i: int, act: AddWall, covers: list[list[Point]]) -> AddWall:
 
 def trim_new_walls(layout: Layout, actions: list[FixAction]) -> list[FixAction]:
     """The proposal with each new wall's end that runs past the touch into a cover moved back to
-    the cover's edge, on the covers after the fix; ActionRefused if one gets too short."""
+    the cover's edge, and a wall through a cover cut there keeping the longer piece, on the covers
+    after the fix; ActionRefused if one gets too short."""
     if not any(isinstance(act, AddWall) for act in actions):
         return actions
     covers = covers_after(layout, actions)

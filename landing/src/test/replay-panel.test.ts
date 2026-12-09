@@ -151,7 +151,6 @@ describe("replay panel", () => {
       turn: () => undefined,
       repaint: () => undefined,
       watch: () => undefined,
-      redraw: () => undefined,
       dispose: () => undefined,
     };
     const { root, panel, button, toCard } = mount(() => fake);

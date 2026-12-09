@@ -45,6 +45,28 @@ function reshape(lines: LineSegments2, positions: number[], colors?: number[]) {
   lines.geometry = geometry;
 }
 
+/** Where to draw the live bots: pucks that would overlap are pushed apart, so bots on one spot still count right. */
+export function spreadPucks(positions: readonly Point[], alive: readonly boolean[], radius = PUCK_RADIUS_M): Point[] {
+  const out = positions.map(([x, y]): Point => [x, y]);
+  const live = out.flatMap((_, i) => (alive[i] ? [i] : []));
+  const gap = radius * 2.1;
+  for (let pass = 0; pass < 6; pass++) {
+    for (const [n, i] of live.entries()) {
+      for (const j of live.slice(n + 1)) {
+        let [dx, dy] = [out[j][0] - out[i][0], out[j][1] - out[i][1]];
+        let d = Math.hypot(dx, dy);
+        if (d >= gap) continue;
+        // Bots on the very same spot: a fixed direction per pair, so the picture is the same every frame.
+        if (d < 1e-6) [dx, dy, d] = [Math.cos(i + j * 2.4), Math.sin(i + j * 2.4), 1];
+        const push = (gap - d) / 2 / d;
+        out[i] = [out[i][0] - dx * push, out[i][1] - dy * push];
+        out[j] = [out[j][0] + dx * push, out[j][1] + dy * push];
+      }
+    }
+  }
+  return out;
+}
+
 /** `objective`: where X is, ringed at the end of a round won by holding it. */
 export function buildRoundOverlay(round: BotRound, palette: InkPalette, objective: Point): RoundOverlay {
   const group = new Group();
@@ -103,7 +125,8 @@ export function buildRoundOverlay(round: BotRound, palette: InkPalette, objectiv
     update(t) {
       if (t === shown) return;
       shown = t;
-      const now = snapshotAt(round, t);
+      const snap = snapshotAt(round, t);
+      const now = { ...snap, positions: spreadPucks(snap.positions, snap.alive) };
       pucks.forEach((puck, i) => {
         puck.visible = now.alive[i];
         puck.position.set(now.positions[i][0], 0, now.positions[i][1]);

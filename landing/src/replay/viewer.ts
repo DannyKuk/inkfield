@@ -34,10 +34,8 @@ export interface Viewer {
   turn(degrees: number): void;
   /** Rebuilds the ink model in the page's current colours. */
   repaint(): void;
-  /** Plays a bot round on the ink model of its map; null takes it off and frees it. */
+  /** Plays a bot round on the ink model of its map; null takes it off and frees it. Again with the same round: draws it at its time now. */
   watch(feed: RoundFeed | null): void;
-  /** Draws the round at its time now, and starts or stops drawing every frame. */
-  redraw(): void;
   dispose(): void;
 }
 
@@ -310,7 +308,6 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
       if (!same) attachRound();
       loop();
     },
-    redraw: loop,
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();

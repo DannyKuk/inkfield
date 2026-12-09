@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Object3D } from "three";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { BotRound, Replay } from "../replay/data.ts";
 import type { InkPalette } from "../replay/ink.ts";
 import { createPanel, type Panel } from "../replay/panel.ts";
@@ -20,7 +20,7 @@ import {
   standing,
   stepMsAt,
 } from "../replay/round.ts";
-import { buildRoundOverlay } from "../replay/round-overlay.ts";
+import { buildRoundOverlay, PUCK_RADIUS_M, spreadPucks } from "../replay/round-overlay.ts";
 import { beatsFor } from "../replay/steps.ts";
 import type { RoundFeed, Viewer } from "../replay/viewer.ts";
 import { fakeClock } from "./clock.ts";
@@ -182,7 +182,6 @@ describe("the round in the panel", () => {
       turn: () => undefined,
       repaint: () => undefined,
       watch: (feed) => void fed.push(feed),
-      redraw: vi.fn(),
       dispose: () => undefined,
     };
     const root = document.createElement("div");
@@ -255,12 +254,24 @@ describe("the round on the ink model", () => {
     expect(pucks).toHaveLength(10);
     pucks.forEach((puck, i) => {
       expect(puck.name).toBe(`bot_${round.bots[i].side}`);
-      expect([puck.position.x, puck.position.z]).toEqual(round.frames[0][i]);
+      // Bots on one spot are drawn side by side, near where the frame puts them.
+      const [x, y] = round.frames[0][i];
+      expect(Math.hypot(puck.position.x - x, puck.position.z - y), `bot ${i}`).toBeLessThan(PUCK_RADIUS_M * 3);
     });
     expect(named(overlay.group, "kill_mark").filter((m) => m.visible)).toHaveLength(0);
     overlay.update(duration(round));
     expect(pucks.filter((p) => p.visible)).toHaveLength(round.bots.filter((b) => b.died === null).length);
     expect(named(overlay.group, "kill_mark").filter((m) => m.visible)).toHaveLength(round.kills.length);
     expect(named(overlay.group, "end_mark")[0].visible).toBe(true);
+  });
+
+  it("draws every live bot apart, even where several stand on one spot", () => {
+    for (const t of [0, 5, 9.2, 12, duration(round)]) {
+      const now = snapshotAt(round, t);
+      const drawn = spreadPucks(now.positions, now.alive);
+      const live = drawn.filter((_, i) => now.alive[i]);
+      for (const [n, a] of live.entries())
+        for (const b of live.slice(n + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `at ${t}`).toBeGreaterThan(PUCK_RADIUS_M * 1.9);
+    }
   });
 });

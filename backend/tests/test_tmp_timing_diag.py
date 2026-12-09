@@ -21,6 +21,53 @@ def _cpu() -> str:
     return "unknown"
 
 
+PIN_VARIANTS = {
+    "default": None,
+    "avx512_names": "AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL "
+    "AVX512_ICL AVX512_SPR",
+    "skx_up": "AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR",
+    "x86_v4": "X86_V4",
+}
+
+
+def test_tmp_pin_variants():
+    import subprocess
+    import sys
+
+    import numpy as np
+    from numpy._core._multiarray_umath import __cpu_dispatch__, __cpu_features__
+
+    out = os.environ.get("REPLAY_MISS_DIR")
+    if not out:
+        return
+    results = {
+        "cpu": _cpu(),
+        "numpy": np.__version__,
+        "features": __cpu_features__,
+        "dispatch": list(__cpu_dispatch__),
+        "variants": {},
+    }
+    backend = Path(__file__).resolve().parents[1]
+    for name, value in PIN_VARIANTS.items():
+        env = {k: v for k, v in os.environ.items() if k != "NPY_DISABLE_CPU_FEATURES"}
+        if value:
+            env["NPY_DISABLE_CPU_FEATURES"] = value
+        done = subprocess.run(
+            [sys.executable, "-m", "tests.tmp_mirror_lengths"],
+            cwd=backend,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        results["variants"][name] = {
+            "code": done.returncode,
+            "stdout": done.stdout,
+            "stderr": done.stderr[-3000:],
+        }
+    Path(out).mkdir(parents=True, exist_ok=True)
+    (Path(out) / f"pins-{os.getpid()}.json").write_text(json.dumps(results, indent=1))
+
+
 def test_tmp_raw_mirror_lengths():
     import numpy as np
 

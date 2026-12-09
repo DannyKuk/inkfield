@@ -1,6 +1,6 @@
 # Observability: LangSmith tracing
 
-Opt-in traces of a run, to see what went wrong in a fix round or a sketch reading. Code: `backend/app/llm/tracing.py`; the runner (`PipelineRunner.events`) adds its config to the graph, and the Jev client's `decide` and `adecide` are `@traceable`. Our `calls` table stays the record of money spent ([models.md](models.md#cost-tracking)); LangSmith's own cost numbers are not used.
+Opt-in traces of a run, to see what went wrong in a fix round or a sketch reading. Code: `backend/app/llm/tracing.py`; the runner (`PipelineRunner.events`) adds its config to the graph, and the Jev client's `decide` and `adecide` are `@traceable`. Our `calls` table stays the record of money spent ([models.md](models.md)); LangSmith's own cost numbers are not used.
 
 ## Turning it on
 

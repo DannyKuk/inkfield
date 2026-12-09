@@ -1,5 +1,7 @@
 # Showcase: product video plus a recorded sandbox, no hosted live app
 
+**Replaced (2026-12-09):** the public page is the [landing page](landing.md), with the film and a replay of a saved run; the showcase site below was not shipped. The reason for not hosting the live app still holds.
+
 **Decision (2026-11-25):** the showcase is a product video and a small static sandbox that replays saved real runs. The live app runs locally (and in the review).
 
 **Why**

@@ -126,7 +126,7 @@ The 7 whiteboard slivers (1 px wide, 8 to 16 px long, on `courtyard-`, `pillars-
 | Wall piece | 18 | 74 to 122 | 0.062 to 0.099 | 14.1 to 45.9 | 117 to 1342 |
 | Blob that gives back walls or a cover | 5 | 24 to 78 | 0.020 to 0.065 | 3.9 to 18.6 | 4 to 283 |
 
-The specks include the 7 slivers (own ink 0) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is old writing left on `courtyard-whiteboard`, which gives back walls; the speck rule never looks at a blob that gives something back.
+The specks include the 7 slivers (own ink 0) and the digital sketches' dots (6 to 7 px at a 2.3 px pen). The 3.9-pen blob is a wall stub after a gap on `courtyard-whiteboard`, which gives back walls (#797); the speck rule never looks at a blob that gives something back.
 
 A share of the width does not work. The largest speck is 0.0133 of the width and the X half is 0.0150, so there is no margin. The existing `SPECK` constant (0.015) would sit exactly on the X half.
 
@@ -150,7 +150,7 @@ A share of the width does not work. The largest speck is 0.0133 of the width and
 | Outlined 8 px box, 10 and 12 px rings | 11 to 15 px, 90 to 112 px | speck | asks |
 | Filled square, 6 to 12 px | 7 to 13 px, 49 to 169 px | speck | asks |
 | Paper sample's X (too small to trace, gives nothing back) | 39 px, 19.2 pens | blob | blob |
-| Old writing on a whiteboard that gives back walls | 24 px, 3.9 pens | walls | walls (it gives something back) |
+| Wall stub after a gap on a whiteboard, gives back walls (#797) | 24 px, 3.9 pens | walls | walls (it gives something back) |
 
 **Limit (accepted).** A mark in a 1 px pen up to about 13 px across holds under 30 px of ink (a 12 px + holds 25 px), so beside walls thick enough that it is also under 4 pen widths it stays a speck and nobody is asked. A 16 px + holds 33 px and is asked about. On a sheet drawn in a thin pen (the digital sample, 1.04 px) the length clause already asks about a 12 px cross in a 1 px pen. A test pins the 12 px +.
 
@@ -251,6 +251,31 @@ Three mechanisms:
 - Adding "writing" to Jev's choices would cover lone words, but changes the prompt, so every recording would need re-recording (about 64 requests, about $0.026).
 
 **With #720 and #721:** the band comes first, because it also sets the ink threshold; the speck floor applies after, on the parts. Dots and commas in writing fall in the band, elsewhere they are specks under the same floor. A B split into a stroke and a loop (#721) is two letter-high pieces, never a line (at least 3 are needed).
+
+## "Other" blobs give back their walls (#797, 2026-12-09; fix parked until after the hand-in)
+
+**Rule (unchanged since the count check, #55):** a marker blob that is not the A, B or X gives back its fallback cover and walls, so no drawn line is lost. This is intended, and on `courtyard-whiteboard` it helps once: cutout 13 is the end of the top-left room's top wall after a gap, and giving it back completes the key wall (23.5, 21.1) to (30.5, 21.1). The code arm, which drops every marker blob, covers that wall only 0.80.
+
+**`courtyard-whiteboard`: code + Jev wall F1 0.93, code 0.99** (run `sketch-reading-2026-12-08-092512`, replay). Jev names 28 of the 31 cutouts "other". Three of them give back one wall each, so the layout has 15 walls where the reading has 12:
+
+| Cutout | Centre (m) | Box | Own ink | What it is | In the key? |
+|---|---|---|---|---|---|
+| 0 | (56.6, 3.2) | 33 x 6 px | 4 px | the lower edge of the whiteboard's aluminium frame | no: extra wall |
+| 1 | (31.6, 3.6) | 78 x 6 px | 4 px | the same edge | no: extra wall |
+| 13 | (29.8, 21.3) | 24 x 7 px | 67 px | a wall stub after a gap the generator left | yes |
+
+Cutouts 0 and 1 are not in the key because nobody drew them: the key holds only the map. The reader finds no sheet on this photo (`pixels.sheet` is None, so no ink counts as outside), which leaves the frame edge on the drawing. Only a few pixels of it pass the ink threshold (16 and 37 px in the two boxes, 4 px under each part itself). The dashed-line joiner then bridges along the edge's faint shading (17 and 41 px bridges), and the tracer reads each joined piece as one wall. Both are under the marker size, so they become marker blobs, and "other" gives their walls back. The 16 x 1 px frame sliver next to them gives back nothing and is a speck (see the speck cases above).
+
+**`rooms-digital`: code 0.95 wall / 0.89 cover, code + Jev 1.00 / 1.00.** This is how the arms are built, not a reader fault. The code arm knows no letters and keeps every cutout as read. The B at (64.2, 46.7) is read as a cover with two walls, and the code arm scores them as extras (one cover, one wall). Code + Jev names it B and removes them.
+
+**Proposed fix, after the hand-in.** It is not built now because until 16 Dec nothing may change how the app reads sketches.
+
+1. **After Jev (0 re-records).** In `place_markers` and `lost_drawings`, a marker blob with almost no ink of its own gives back nothing and is not a lost drawing, because its lines are mostly the dashed-line joiner's bridges, not drawn ink. On the 48 eval sketches only 4 blobs that are no letter give something back. Their own ink is 4 and 4 px (the frame edge), 67 px (the wall stub) and 283 px (`lanes-paper`). On the 4 samples every marker blob with something to give back, letters included, holds 478 px or more. Two floors split them:
+   - **Under `SPECK_INK` (30 px) of its own ink.** This is the speck rule's constant. Its limit: a drawn line in a 1 px pen shorter than about 30 px would be dropped.
+   - **Under 0.5 px of own ink per px of its long side.** The frame pieces hold 0.05 and 0.12, the stub 2.8, and a 1 px pen line about 1.0. A short thin line is kept.
+
+   Expected result: the two extra walls go, and courtyard-whiteboard's code + Jev wall F1 reaches about the code arm's 0.99 (not measured). The fix needs the user's choice of floor, a test both ways, and a row in `docs/evals/changes.md`. The 12 injection sketches were not measured; their lone words ("storage", "crates") are blobs that give back walls, so either floor must be checked there first.
+2. **Upstream, larger.** Find the whiteboard's frame as the sheet, so its edge becomes outside ink. This changes the cutouts, so this sketch's recorded Jev request misses and needs re-recording (and any other whiteboard photo whose sheet changes).
 
 ## Two inks: a darker pen over a faint drawing (#726)
 

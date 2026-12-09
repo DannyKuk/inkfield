@@ -2,7 +2,7 @@
 
 A private page of what the models cost. Code: `backend/app/llm/usage.py` (the report and the script ledger), `backend/app/api/usage.py` (the route), `frontend/src/app/usage/page.tsx` (the page). Contract: [api.md](../api.md).
 
-- **Source of truth.** The `calls` table ([models.md](models.md#cost-tracking)), read-only. It holds counts, ids and money, no prompt, answer or key, so the report has none to show. The response is typed fields only; a test pins the row's fields.
+- **Source of truth.** The `calls` table ([models.md](models.md)), read-only. It holds counts, ids and money, no prompt, answer or key, so the report has none to show. The response is typed fields only; a test pins the row's fields.
 - **Private.** `USAGE_DASHBOARD=on` in `.env` turns it on; off (the default) the route is a plain 404 `not_found`, so the page says "off". The app header links to `/usage`; the showcase never does (a frontend test scans its files for it). Local use only: there is no login, so do not turn it on on a public server.
 - **Groupings.** Totals; per source (app runs, scripts); per UTC day (the `at` column is UTC); per model (dearest first); per run and tag (newest first, 200 at most); per error class; the latest calls (50 by default, 200 at most). One spend-over-time line, drawn from the per-day rows.
 - **Failed and refused.** Failed is every call with an error class. Refused is the part of it that is a refusal: `JevRefused` and `ContentFilterFinishReasonError`. A call the budget stopped (`BudgetExceeded`) or that had no price makes no call, so it has no row and is not counted.

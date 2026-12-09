@@ -11,8 +11,9 @@
 
 <p align="center"><a href="https://inkfield.dkwebsite.de">inkfield.dkwebsite.de</a>: watch a saved run in 3D</p>
 
+<p align="center"><a href="https://showcase.turingcollege.com/project/d714dffa-bec6-45d4-8563-e1b7c533ea6d">Project page on the showcase</a></p>
+
 <p align="center">
-  <!-- CI badge left out: CI is paused until #88 -->
   <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="backend/pyproject.toml"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white"></a>
   <a href="backend/app/main.py"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white"></a>
@@ -27,7 +28,7 @@
   <a href="docs/setup.md">Setup</a>
 </p>
 
-Inkfield is for people who are not level designers and want to try a shooter map idea. You draw the map on paper or in the browser. Code reads the sketch and checks the map rules, then bots playtest it. If the map is unfair, an agent proposes the smallest change that helps, spawns first and walls last, and nothing changes until you approve it. Then you pick a theme, walk through the map in 3D and export it as `.glb`. For example, in a recorded run the paper sample sketch fails five rules at the start; after three approved fix rounds none of the must rules fails and team A wins 48 to 51 % of the bot games, for about one cent of model calls.
+Inkfield is for people who are not level designers and want to try a shooter map idea. You draw the map on paper or in the browser. Code reads the sketch and checks the map rules, then bots playtest it. If the map is unfair, an agent proposes the smallest change that helps, spawns first and walls last, and nothing changes until you approve it. Then you pick a theme, walk through the map in 3D and export it as `.glb`. For example, in a recorded run the paper sample sketch fails five must rules at the start; after three approved fix rounds none of the must rules fails and team A wins 48 to 51 % of the bot games, for about one cent of model calls.
 
 https://github.com/user-attachments/assets/53c5cd1f-b5e3-4dc7-ac5e-2353e744d9dc
 

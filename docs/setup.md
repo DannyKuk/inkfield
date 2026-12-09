@@ -6,7 +6,7 @@ git config core.hooksPath .githooks   # checks before every commit, tests before
 brew install gitleaks blender uv node   # macOS (Node 26, Python 3.14 via uv)
 ```
 
-All checks (what CI would run; CI is paused, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
+All checks (CI runs them on every push and PR, see [decisions/ci.md](decisions/ci.md)): `scripts/check.sh`
 
 ## Settings
 
@@ -54,6 +54,10 @@ docker compose up        # app on http://localhost:3000, API on :8000
 ```
 
 Runs the backend (with headless Blender) and the frontend in replay mode: recorded model answers, stub fix cards, no paid call. Blender.org has no Linux arm64 build, so on an Apple Silicon Mac the backend runs under emulation: a theme takes about 25 s to build (native speed on x86). Live mode, data and the choices: [decisions/docker.md](decisions/docker.md).
+
+## Fallback for a review (no model call, no network)
+
+Saved runs live in `DATA_DIR/runs` (default: `~/Library/Application Support/map-prototyper/runs` on macOS) and open by URL; the start page has no run list. Start with `MODEL_MODE=replay FIX_ROUNDS=stub FIX_MEMORY=off`, then open `http://localhost:3000/runs/<id>`; a finished run shows the map, rules, bots, round history, both themes and the bot replay. Find a run id with `sqlite3 -readonly "<DATA_DIR>/runs/runs.sqlite" "select id,fix_rounds,layout_versions from runs where status='done'"`. The evals page is `/evals`; the landing page replay is `landing/` (`npm ci && npm run build && npx vite preview`). The evals page asks Google Fonts for its fonts: offline it falls back to system fonts.
 
 ## Backend
 

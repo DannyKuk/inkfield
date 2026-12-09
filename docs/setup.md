@@ -97,7 +97,7 @@ On Coolify (as Bleep's site):
 3. **Network:** port `80`; domain `https://inkfield.dkwebsite.de`. Coolify's proxy adds HTTPS.
 4. **Resources:** memory limit `64M`. The container idles at about 16 MB.
 5. **DNS:** an `A` record for `inkfield` pointing at the server, like `bleep`.
-6. **Watch paths:** `landing/**`, so a push to `main` redeploys only when the page changed (through the GitHub App).
+6. **No auto-deploy:** a push to `main` does not redeploy. After merging a landing change, press **Redeploy** in Coolify; the page rarely changes.
 7. **Health check:** the image has one (`HEALTHCHECK` on `/healthz`). If Coolify's Healthcheck tab is used instead, set path `/healthz`, port `80`, method `GET`, expected status `200`.
 8. **Deploy.** Live at https://inkfield.dkwebsite.de.
 

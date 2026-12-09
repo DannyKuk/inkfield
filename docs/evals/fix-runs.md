@@ -4,6 +4,10 @@ Whole runs through the graph with real Luna answers, recorded once and replayed 
 
 Shares are team A's wins: as laid out / sides swapped / spawn A pooled. Gap = the worst share's distance from 50%. Fair = all three in 45–55%.
 
+## A new wall or cover may touch a cover, not run into it (#888), replayed 2026-12-09, no re-record
+
+Round 5 of the whiteboard run validates walls the agent drew through the low cover right of X ([rule](../decisions/fix-overlap.md)). Two of its ideas are now refused with "the new wall would run through the low cover right of X" (they broke "Passages wide enough" before), and its three-wall idea plays with the two walls in the cover trimmed to its edges (4 m and 4 m → 2.8 m and 2.1 m); it still misses rule 8. No request to Luna changed, so every request replays and nothing was re-recorded: **$0** (the user had OK'd about $0.021). Same rounds, cards (none in rounds 5 and 6), requests (9 and 10) and ledger ($0.020741). The paper, no cover on A and X near B runs replay unchanged. `bot_games.json` was recorded again, as `fixes/rank.py` is part of the bots' fingerprint.
+
 ## Whiteboard sketch with the extra rounds for rule 8 (#847), recorded 2026-12-08
 
 The whiteboard map meets the goal in round 2 (X moves 2.1 m right and 1.8 m up: fair, gap 4.4, team A 54.4% as laid out). With the suggestions question answered Yes twice, extra rounds 5 and 6 both find no safe change and the map stays as it is: they only tried covers and walls near X, which broke "Passages wide enough" or did not make rule 8 clearly better. 27 requests, **$0.020741**; replay in `test_fix_runs_recorded.py`.

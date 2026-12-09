@@ -173,13 +173,16 @@ export default function ThreeViewer({
   const [before, setBefore] = useState<string | null>(null); // stays on screen while the next look loads
   const [mode, setMode] = useState<ViewMode>("orbit");
   const [locked, setLocked] = useState(false);
-  const [showZones, setShowZones] = useState(true);
+  const [zonesShown, setZonesShown] = useState(true);
   const [showSketch, setShowSketch] = useSketchPref(runId);
   const [showNotes, setShowNotes] = useState(true);
   const [watching, setWatching] = useState(false);
   const [figures, setFigures] = useState<Object3D | null>(null);
-  const [zonesBefore, setZonesBefore] = useState(true);
+  // The zones' tint hides the bots and their shots: off while they play unless asked for, and the map's own choice is kept.
+  const [zonesWatching, setZonesWatching] = useState(false);
   if (watching && watchVersion === null) setWatching(false);
+  const showZones = watching ? zonesWatching : zonesShown;
+  const setShowZones = watching ? setZonesWatching : setZonesShown;
   const { lit, setLit } = useRuleLight();
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
@@ -350,13 +353,6 @@ export default function ThreeViewer({
     }
   }
 
-  // The kill zones' tint hides the bots and their shots, so it is off while they play and back as it was after.
-  function toggleWatching() {
-    if (!watching) setZonesBefore(showZones);
-    setShowZones(watching ? zonesBefore : false);
-    setWatching(!watching);
-  }
-
   function chooseMode(next: ViewMode) {
     if (document.pointerLockElement) document.exitPointerLock();
     setLocked(false);
@@ -476,7 +472,7 @@ export default function ThreeViewer({
           </ToggleGroup>
         )}
         {watchVersion !== null && (
-          <Button size="sm" variant={watching ? "outline" : "default"} className="shadow-sheet-sm" onClick={toggleWatching}>
+          <Button size="sm" variant={watching ? "outline" : "default"} className="shadow-sheet-sm" onClick={() => setWatching((was) => !was)}>
             {watching ? <X data-icon="inline-start" /> : <Play data-icon="inline-start" />}
             {watching ? "Stop watching" : "Watch the bots play"}
           </Button>

@@ -80,6 +80,18 @@ test("Watch the bots play puts a round's figures on the model and plays it, with
   expect(screen.queryByRole("region", { name: "Bots playing" })).not.toBeInTheDocument();
 });
 
+test("Kill zones still switch while the bots play, and the map's own setting is kept for after", async () => {
+  render(<ThreeViewer runId="r1" layout={LAYOUT} killZones={ZONES} watchVersion={1} />);
+  fireEvent.click(button("Kill zones"));
+  expect(scene()).toHaveTextContent("overlay:none");
+  fireEvent.click(button("Watch the bots play"));
+  await waitFor(() => expect(scene()).toHaveTextContent("figures:round_figures"));
+  fireEvent.click(button("Kill zones"));
+  expect(scene()).toHaveTextContent("overlay:kill_zones");
+  fireEvent.click(button("Stop watching"));
+  expect(scene()).toHaveTextContent("overlay:none");
+});
+
 test("the round keeps playing in Walk and Top, with the controls above the walk overlay", async () => {
   render(<ThreeViewer runId="r1" layout={LAYOUT} watchVersion={1} />);
   fireEvent.click(button("Watch the bots play"));

@@ -15,7 +15,7 @@ import { useRoundClock } from "@/lib/use-round-clock";
 import { useWatchRound } from "@/lib/use-watch-round";
 import { cn } from "@/lib/utils";
 
-const SHEET = "pointer-events-auto w-full max-w-2xl border border-foreground bg-card p-2.5 text-sm text-card-foreground shadow-sheet";
+const SHEET = "pointer-events-auto w-full max-w-xl border border-foreground bg-card p-2.5 text-sm text-card-foreground shadow-sheet";
 
 /** One round on the scene, with its clock. Keyed by round, so each starts at 0 and plays at once. */
 function BotsRound({

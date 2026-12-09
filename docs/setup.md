@@ -78,3 +78,25 @@ npm run dev                            # http://localhost:3000
 ```
 
 Checks: `npm run lint && npm run typecheck && npm test && npm run build`
+
+## Landing page (deploy)
+
+The landing page (`landing/`) is static files behind nginx, built by `landing/Dockerfile`. It needs no compose file, no keys and no backend.
+
+Try it locally:
+
+```bash
+docker build -t inkfield-landing landing
+docker run --rm -m 64m -p 8080:80 inkfield-landing   # http://localhost:8080
+```
+
+On Coolify (as Bleep's site):
+
+1. **New resource:** Public repository `https://github.com/DannyKuk/inkfield`, branch `main`.
+2. **Build pack:** Dockerfile. Base directory `/landing`, Dockerfile location `/Dockerfile`.
+3. **Network:** port `80`; domain `https://inkfield.dkwebsite.de`. Coolify's proxy adds HTTPS.
+4. **Resources:** memory limit `64M`. The container idles at about 16 MB.
+5. **DNS:** an `A` record for `inkfield` pointing at the server, like `bleep`.
+6. **Deploy.** Turn on auto deploy on push if wanted. The image rebuilds the page from `main`.
+
+nginx keeps no access log (no visitor IP addresses) and hides its version. It caches the hashed files under `/assets/` for a year and gzips text, JSON and the `.glb` scenes.

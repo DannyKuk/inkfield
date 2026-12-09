@@ -95,7 +95,8 @@
 }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 16px;
+  /* The sticky header covers the top; main.ts keeps --header-h at its real height. */
+  scroll-padding-top: calc(var(--header-h, 80px) + 16px);
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -184,9 +185,16 @@ h2 {
 
 /* Header */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--table);
+  border-bottom: 1.5px solid var(--line);
+}
+.header-row {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 20px 32px;
+  padding: 14px 32px;
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -206,6 +214,7 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   font-size: 14px;
 }
 .site-header nav a:not(.btn) {
@@ -215,6 +224,9 @@ h2 {
 }
 .site-header nav a:not(.btn):hover {
   text-decoration: underline;
+}
+.header-row > .btn-small {
+  font-size: 14px;
 }
 
 /* Buttons and cards */
@@ -878,9 +890,31 @@ h1 {
 
 @media (max-width: 640px) {
   .wrap,
-  .site-header {
+  .header-row {
     padding-left: 20px;
     padding-right: 20px;
+  }
+  /* Logo and GitHub on one row, the page links in one row under them: the sticky header stays low on a phone. */
+  .header-row {
+    padding-top: 10px;
+    padding-bottom: 4px;
+    gap: 4px;
+  }
+  .header-row > .btn-small {
+    margin-left: auto;
+  }
+  .site-header nav {
+    order: 1;
+    flex-wrap: nowrap;
+    gap: 0;
+    width: calc(100% + 8px);
+    margin-left: -8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .site-header nav a:not(.btn) {
+    padding: 8px;
   }
   .wrap {
     padding-top: 40px;

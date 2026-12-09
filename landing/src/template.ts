@@ -7,7 +7,7 @@ const escapeHtml = (s: string) =>
 const evalCardsHtml = () =>
   evalCards
     .map(
-      (c) => `<li><a class="card eval-card" href="${reportUrl(c.report)}">
+      (c) => `<li><a class="card eval-card" href="${reportUrl(c.report)}" target="_blank" rel="noopener">
   <b class="figure">${escapeHtml(c.figure)}</b>
   <span>${escapeHtml(c.label)}</span>
   <span class="hint">Read the report</span>

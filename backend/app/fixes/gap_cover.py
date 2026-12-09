@@ -76,7 +76,7 @@ def _fills(
     where: Point,
     asked: Layout | None,
 ) -> bool:
-    check = partial(check_change, asked=asked)
+    check = partial(check_change, asked=asked, overlaps=False)
     try:
         _, rules = validated(before, FILL_ROUND, [cover], before_results, check)
     except ActionRefused:

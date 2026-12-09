@@ -144,8 +144,8 @@ def screen(dx: float, dy: float, w: float, d: float) -> dict[str, Any]:
 # Three screens validation lets through on this map; the fake rule 8 numbers below decide.
 SCREENS = answer(
     proposal(screen(11, -6, 6, 2), ids=[8], reason="Screens the far line (rule 8)."),
-    proposal(screen(5, -6, 2, 6), ids=[8], reason="Screens the line (rule 8)."),
-    proposal(screen(5, -3, 2, 6), ids=[8], reason="Screens the duel (rule 8)."),
+    proposal(screen(5.25, -6, 2, 6), ids=[8], reason="Screens the line (rule 8)."),
+    proposal(screen(5.25, -3.8, 2, 6), ids=[8], reason="Screens the duel (rule 8)."),
 )
 
 

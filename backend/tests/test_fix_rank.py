@@ -533,10 +533,10 @@ def test_an_option_split_over_idle_workers_plays_as_one_worker(base, monkeypatch
     assert {r.capped for _, r in played[0]} == {ticks == 10}
 
 
-def checked_in_a_worker(before, after, before_results=None, asked=None, removed=None):
+def checked_in_a_worker(before, after, before_results=None, asked=None, removed=None, **kw):
     """`check_change`, refusing to run in the test's own process (the pool's runs it elsewhere)."""
     assert os.getpid() != int(os.environ["CHECKS_STAY_OUT_OF"]), "a check ran in the main process"
-    return validate_module.check_change(before, after, before_results, asked, removed)
+    return validate_module.check_change(before, after, before_results, asked, removed, **kw)
 
 
 def test_on_a_large_map_validation_runs_in_the_pool_with_the_same_outcome(base, monkeypatch):

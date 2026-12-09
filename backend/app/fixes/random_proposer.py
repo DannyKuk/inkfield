@@ -22,6 +22,7 @@ from app.fixes.actions import (
 )
 from app.fixes.answer import PROPOSALS, Proposal, RoundLimits
 from app.fixes.config import load_config
+from app.fixes.overlap import trim_new_walls
 from app.fixes.propose import Proposed
 from app.fixes.snap import ROUND_RULE_RUNS, SPOT_CHECKS
 from app.fixes.validate import check_no_regression, check_spots
@@ -243,7 +244,7 @@ class _Drawer:
 def _settled(layout: Layout, round_no: int, raw: list[dict]) -> list[FixAction]:
     """The draw read and settled as a model's proposal is, then round-checked."""
     cuts = settle_cuts(layout, parse_actions(round_no, raw))
-    typed = settle_new_walls(layout, cuts)
+    typed = trim_new_walls(layout, settle_new_walls(layout, cuts))
     check_round(layout, round_no, typed, drawn=cuts)
     return typed
 

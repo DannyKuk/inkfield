@@ -172,7 +172,13 @@ def test_whiteboard_meets_the_goal_in_round_2_and_both_extra_rounds_for_rule_8_f
     # What the agent tried: a cover or wall refused, or one that missed rule 8.
     for step in steps[3:]:
         assert step.tried and all(reason for *_, reason in step.tried)
-        assert {code for _, code, _ in step.tried} <= {"breaks_rule", "misses_aim"}
-    assert {code for _, code, _ in steps[3].tried} == {"breaks_rule", "misses_aim"}
+        assert {code for _, code, _ in step.tried} <= {"breaks_rule", "misses_aim", "overlap"}
+    assert {code for _, code, _ in steps[3].tried} == {"breaks_rule", "misses_aim", "overlap"}
+    # Round 5's walls through the low cover right of X are refused; its three walls are trimmed.
+    through = [t for t in steps[3].tried if t[1] == "overlap"]
+    assert len(through) == 2 and all(
+        "would run through the low cover right of X" in t[2] for t in through
+    )
+    assert steps[3].tried[-1][0].startswith("Add a 3.9 m wall, 6.3 m from X, add a 2.8 m wall")
     assert {code for _, code, _ in steps[4].tried} == {"breaks_rule"}
     assert done.cost_usd == pytest.approx(WHITEBOARD_EXTRA_COST, abs=1e-6)

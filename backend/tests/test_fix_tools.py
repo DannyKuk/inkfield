@@ -115,7 +115,7 @@ def test_rule_check_measures_a_kept_covers_move_from_its_own_outline(by, breaks)
 
 def test_rule_check_asks_validation_on_the_map_the_outside_questions_were_asked(monkeypatch):
     seen = []
-    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args: seen.append(args))
+    monkeypatch.setattr("app.fixes.tools.check_spots", lambda *args, **_: seen.append(args))
     asked = PAPER.model_copy(update={"outside": []})
     FixTools(PAPER, 1, asked=asked).rule_check(js(MOVE_B))
     assert [a[2] for a in seen] == [asked] and seen[0][0] is PAPER

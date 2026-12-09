@@ -27,6 +27,7 @@ from app.fixes.actions import (
 from app.fixes.config import load_config
 from app.fixes.describe import _action as action_text
 from app.fixes.outcome import FAIRNESS_RULE_ID, ROUNDS
+from app.fixes.overlap import trim_new_walls
 from app.layout import Layout
 from app.prompts import load_prompt, prompt_sections
 from app.rules.base import load_rules
@@ -261,7 +262,7 @@ def _check_proposal(
     typed = None
     try:
         cuts = settle_cuts(layout, parse_actions(round_no, actions))
-        typed = settle_new_walls(layout, cuts)
+        typed = trim_new_walls(layout, settle_new_walls(layout, cuts))
         check_round(layout, round_no, typed, drawn=cuts)
     except ActionRefused as err:
         log.refusals.append(f"{fix}: {err}")

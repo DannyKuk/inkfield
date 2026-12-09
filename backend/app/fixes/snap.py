@@ -20,6 +20,7 @@ from app.fixes.actions import (
     removed_covers,
 )
 from app.fixes.config import load_config
+from app.fixes.overlap import trim_new_walls
 from app.fixes.validate import SpotRefused, check_change, check_spots
 from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, check
@@ -260,8 +261,8 @@ def _nearest(
         if spot_checks >= SPOT_CHECKS:
             raise _OutOfBudget
         spot_checks += 1
-        trial = [*actions[:i], version, *actions[i + 1 :]]
         try:
+            trial = trim_new_walls(before, [*actions[:i], version, *actions[i + 1 :]])
             check_round(before, round_no, trial)
             after = apply_actions(before, round_no, trial)
             removed = removed_covers(trial)

@@ -592,6 +592,18 @@ def _layout_data(data: dict) -> dict:
     }
 
 
+def covers_after(layout: Layout, actions: list[FixAction]) -> list[list[Point]] | None:
+    """The cover outlines after the actions, unchecked; None when one names a missing cover."""
+    data = _start(layout)
+    try:
+        for act in actions:
+            if isinstance(act, AddCover | MoveCover | ResizeCover | RemoveCover):
+                _apply_one(data, act)
+    except IndexError, TypeError:
+        return None
+    return [c["points"] for c in data["covers"] if c is not None]
+
+
 def removed_covers(actions: list[FixAction]) -> frozenset[int]:
     """The indices of the covers the actions remove."""
     return frozenset(act.index for act in actions if isinstance(act, RemoveCover))

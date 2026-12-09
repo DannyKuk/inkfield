@@ -480,7 +480,8 @@ def test_reasons_name_walls_in_the_layout_the_fix_was_made_on():
 
 
 def test_a_change_that_cuts_a_spawn_off_from_x_is_refused():
-    # A wall across the map with a 3 m door; a new cover far from every marker fills the door.
+    # A wall across the map with a 3 m door; a new cover far from every marker fills the door,
+    # touching both wall ends.
     split = Layout.model_validate(
         {
             "version": 1,
@@ -493,9 +494,8 @@ def test_a_change_that_cuts_a_spawn_off_from_x_is_refused():
             "markers": {"spawn_a": [5.0, 20.0], "spawn_b": [55.0, 5.0], "objective": [20.0, 20.0]},
         }
     )
-    reason = refusal(
-        split, 3, {"action": "add_cover", "centre": [40.0, 20.0], "size": [1.5, 4], "height": "low"}
-    )
+    door = {"action": "add_cover", "centre": [40.0, 20.0], "size": [1.5, 3.4], "height": "low"}
+    reason = refusal(split, 3, door)
     assert reason == "spawn B can't walk to X after the change"
 
 

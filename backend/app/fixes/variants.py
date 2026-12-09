@@ -18,6 +18,7 @@ from app.fixes.actions import (
     ShortenWall,
 )
 from app.fixes.config import load_config
+from app.fixes.overlap import trim_new_walls
 from app.fixes.validate import validated
 from app.layout import Layout, Point
 from app.rules.base import RuleResult
@@ -78,8 +79,10 @@ def _key(actions: list[FixAction]) -> str:
     return repr([a.model_dump() for a in actions])
 
 
-def candidates(actions: list[FixAction]) -> list[list[FixAction]]:
-    """Versions of the proposal that change its first varyable action; unvalidated, uncapped."""
+def candidates(actions: list[FixAction], before: Layout | None = None) -> list[list[FixAction]]:
+    """Versions of the proposal that change its first varyable action; unvalidated, uncapped.
+
+    On `before`, a new wall's end inside a cover is trimmed, so two versions may become one."""
     for i, act in enumerate(actions):
         changes = _changes(act)
         if not changes:
@@ -94,7 +97,13 @@ def candidates(actions: list[FixAction]) -> list[list[FixAction]]:
                 varied = type(act).model_validate({**base, **change})
             except ValidationError:
                 continue
-            out.append([*actions[:i], varied, *actions[i + 1 :]])
+            version = [*actions[:i], varied, *actions[i + 1 :]]
+            if before is not None:
+                try:
+                    version = trim_new_walls(before, version)
+                except ActionRefused:
+                    continue
+            out.append(version)
         return out
     return []
 
@@ -112,7 +121,7 @@ def variants(
     the rules' results on them; `check` as in `validated`. `keep` may drop a valid version."""
     seen = {_key(actions)}
     kept: list[tuple[list[FixAction], Layout, list[RuleResult]]] = []
-    for version in candidates(actions):
+    for version in candidates(actions, before):
         if len(kept) >= max_variants:
             break
         key = _key(version)

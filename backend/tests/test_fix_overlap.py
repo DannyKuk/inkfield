@@ -27,7 +27,7 @@ from app.fixes.validate import (
     validated,
 )
 from app.fixes.variants import candidates
-from app.layout import Cover, Layout
+from app.layout import Cover, Layout, Wall
 from app.rules.base import check
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -253,3 +253,38 @@ def test_a_snapped_wall_is_trimmed_at_the_spot_it_lands():
     assert isinstance(got, Snapped)
     assert got.actions == [AddWall(action="add_wall", a=(51.0, 34.6), b=(47.33, 34.6))]
     assert got.note == "1.2 m away from X, to keep 4 m clear"
+
+
+def _beside_cover_2(fence: bool, x: float = 48.5) -> Layout:
+    post = Cover(
+        points=[(x, 33.0), (x + 0.4, 33.0), (x + 0.4, 35.0), (x, 35.0)], height="low", fence=fence
+    )
+    return WALK.model_copy(update={"covers": [*WALK.covers, post]})
+
+
+@pytest.mark.parametrize("fence", [False, True])
+def test_a_moved_cover_is_judged_whether_or_not_it_is_a_fence(fence):
+    """0.4 x 2 m cover 5 moved 1.5 m left lands 0.3+ m in cover 2."""
+    layout = _beside_cover_2(fence)
+    moved = settled(layout, [{"action": "move_cover", "index": 5, "by": [-1.5, 0]}])
+    assert "changed cover 5 overlaps cover 2 by 0.3" in str(step(layout, moved))
+
+
+def test_a_resized_fence_is_judged_but_a_new_fence_is_not():
+    layout = _beside_cover_2(True, x=47.1)  # 0.23 m into cover 2, as drawn
+    grown = settled(layout, [{"action": "resize_cover", "index": 5, "factor": 1.5}])
+    assert "changed cover 5 overlaps" in str(step(layout, grown))
+    new = Cover(points=WALK.covers[2].points, height="low", fence=True)
+    after = WALK.model_copy(update={"covers": [*WALK.covers, new]})
+    _check_overlaps(WALK, after, _cover_shapes(WALK, after))
+
+
+def test_a_zero_length_wall_has_no_body_to_overlap():
+    point = Wall(a=(30.0, 30.0), b=(30.0, 30.0))
+    layout = WALK.model_copy(update={"walls": [*WALK.walls, point]})
+    for raw in (
+        box(30.2, 30.2, 31.2, 31.2),
+        {"action": "move_cover", "index": 3, "by": [0.5, 0]},
+        {"action": "resize_cover", "index": 3, "factor": 1.2},
+    ):
+        assert step(layout, settled(layout, [raw])) is None

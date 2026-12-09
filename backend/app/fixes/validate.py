@@ -455,13 +455,17 @@ def _check_keep_out(before: Layout, after: Layout, covers: list[_Shape]) -> None
                 )
 
 
-def _outline(s: _Shape) -> list[Point]:
-    return s.shape.points if isinstance(s.shape, Cover) else strip(s.shape.a, s.shape.b)
+def _outline(s: _Shape) -> list[Point] | None:
+    """The shape's outline; None for a zero-length wall, which has no body."""
+    if isinstance(s.shape, Cover):
+        return s.shape.points
+    a, b = s.shape.a, s.shape.b
+    return strip(a, b) if hypot(a[0] - b[0], a[1] - b[1]) > _EPS else None
 
 
 def _check_overlaps(before: Layout, after: Layout, covers: list[_Shape]) -> None:
     """A new wall may touch a cover, a new, moved or resized cover any shape: overlap at most
-    `touch_m` thick. Two walls are never judged, nor code's fences."""
+    `touch_m` thick. Two walls are never judged, nor a new fence."""
     walls = _wall_shapes(before, after)
     for w in walls:
         if not w.name.startswith("the new "):
@@ -482,12 +486,12 @@ def _check_overlaps(before: Layout, after: Layout, covers: list[_Shape]) -> None
                 plain = f"would run through {c.label}"
             raise ActionRefused(f"{w.label} {why}", "overlap", f"{w.label} {plain}")
     for s in covers:
-        if not s.changed or s.shape.fence:
+        if not s.changed or (s.was is None and s.shape.fence):
             continue
         for o in [*covers, *walls]:
-            if o is s:
-                continue
             other = _outline(o)
+            if o is s or other is None:
+                continue
             if not over_touch(s.shape.points, other):
                 continue
             t = thickness(s.shape.points, other)

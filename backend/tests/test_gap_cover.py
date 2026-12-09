@@ -11,12 +11,12 @@ from app.agent import fix_stage
 from app.agent.fix_contract import fix_round_ask
 from app.fixes import rank as rank_module
 from app.fixes import round as round_module
-from app.fixes.actions import ActionRefused, AddCover, MoveCover
+from app.fixes.actions import ActionRefused, AddCover, MoveCover, apply_actions, removed_covers
 from app.fixes.gap_cover import fillers
 from app.fixes.lines import with_lines
 from app.fixes.outcome import outcome_from_rules
 from app.fixes.round import run_fix_round
-from app.fixes.validate import validated
+from app.fixes.validate import _check_overlaps, _cover_shapes, validated
 from app.layout import Layout
 from app.llm.cost import CostCallback
 from app.rules.base import check
@@ -357,3 +357,29 @@ def test_fillers_dropped_by_their_retest_are_not_retested_again(cfg, current, bo
     assert len([p for p in plays if len(p.covers) > n and not agents(p)]) == 3 + 3
     (card,) = out.options
     assert card["label"].startswith("Add a low cover 1 x 1 m, ")
+
+
+def test_a_filler_reaching_past_the_touch_is_still_offered_and_played():
+    """The bend's filler runs 0.34 m into a wall: code's own proposal skips the overlap rule."""
+    layout = next(c for c in RULE9_CASES if c.id == "bend-30").layout()
+    (proposal_,) = fillers(layout, check(layout))
+    changed = apply_actions(layout, 3, proposal_)
+    shapes = _cover_shapes(layout, changed, removed_covers(proposal_))
+    with pytest.raises(ActionRefused, match="overlaps wall 5 by 0.34 m"):
+        _check_overlaps(layout, changed, shapes)
+    with pytest.raises(ActionRefused, match="overlaps wall 5"):
+        validated(layout, 3, proposal_)
+
+
+def test_the_rank_round_plays_that_filler_as_given_and_refuses_the_agents_copy(
+    base,  # noqa: F811
+    bots3,  # noqa: F811
+):
+    layout = next(c for c in RULE9_CASES if c.id == "bend-30").layout()
+    (proposal_,) = fillers(layout, check(layout))
+    _, plays = bots3
+    with rank_module.BotRound(layout, 3, base, workers=1) as bots:
+        assert bots.test([proposal_], exact=True) == [None]
+        assert len(plays) == 1
+        (refused,) = bots.test([proposal_])
+    assert "overlaps wall 5 by 0.34 m" in refused

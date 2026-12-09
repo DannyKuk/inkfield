@@ -8,7 +8,7 @@
 
 ## The rule
 
-1. **Which shapes.** Every shape a fix changes is checked: a new wall, and a new, moved or resized cover. Code's gap fillers (decision 4) and the Openings fences (see the end) are not. It is checked against every other cover and wall on the map after the fix: the user's own, those added by earlier approved fixes, and the other new shapes of the same fix. Two walls are never checked against each other, because walls joining walls is normal. Overlaps the user drew are never judged: a moved or resized cover may keep an overlap with an unchanged shape as deep as it was before.
+1. **Which shapes.** Every shape a fix changes is checked: a new wall, and a new, moved or resized cover. Code's gap fillers (decision 4) and new Openings fences (see the end) are not. It is checked against every other cover and wall on the map after the fix: the user's own, those added by earlier approved fixes, and the other new shapes of the same fix. Two walls are never checked against each other, because walls joining walls is normal.
 2. **The measure: overlap thickness.** This is how thick the part the two shapes share is, across its thinnest direction (twice the largest circle that fits inside both; code finds it to within 1 mm, and a reason shows it to 1 cm). A cover's shape is its outline. A wall's shape is the 0.4 m strip between its end points. The rounded 0.2 m that the rules and the scene add past each end is left out, so a wall that ends on a cover's edge doesn't count as being inside it.
 3. **Touching is allowed: an overlap up to 0.3 m** (`touch_m`, config). Within that:
    - a wall may end up to 0.3 m inside a cover;
@@ -31,7 +31,7 @@ The walkthrough map (run `984693f99450`, version 4, round 5) has X at (41.5, 32.
 |---|---|---|---|---|---|
 | 1 | Wall ends exactly at a cover's edge | (46.5, 27.2)–(46.5, 32.68) | 0 | valid, rule 8 → 39.6 | allow |
 | 2 | Wall ends 0.1 m inside | to (46.5, 32.78) | 0.11 | valid | allow |
-| 3 | Wall ends 0.34 m inside (the agent's own answer in the run) | to (46.5, 33.0) | 0.32 | valid | trim to (46.5, 32.68), 5.48 m |
+| 3 | Wall ends 0.32 m inside (the agent's own answer in the run) | to (46.5, 33.0) | 0.32 | valid | trim to (46.5, 32.68), 5.48 m |
 | 4 | **Wall ends 1.3 m inside (the card the user approved)** | to (46.5, 34.0), the +1 m end variant of row 3 | 0.4 | valid, rule 8 → 39.6 | **trim** to (46.5, 32.68): the same wall as row 3, so one version; rule 8 → 39.6 |
 | 5 | Wall crosses a cover | to (46.5, 36.0) | 0.4 | valid | refuse: runs through cover 2 |
 | 6 | Wall inside a cover | (45.2, 34)–(47.2, 34) | 0.4 | refused by keep-out (3.91 m from X) | refuse (both ends inside) |
@@ -62,7 +62,7 @@ Pairs within 0.5 m, sorted by the proposed outcome. Shapes repeated across runs 
   - 5 come from live agent runs. 4 are the same gap filler on the walkthrough map (allow, 0.25) and 1 is the row 4 wall (trim, approved).
   - 77 come from stub and older runs. 4 of them would be refused, 2 distinct shapes: a stub's 3 m full cover with wall (48.1, 44.0)–(29.9, 43.9) through it (0.4, on 3 cards), and a stub's low cover on another stub cover (1.28).
 
-  Agent proposals that add a shape: 34 in normal rounds and 3 in the extra round. 24 of the normal ones have a layout to measure them on: 22 are clear and 2 touch (row 11). All 3 extra-round ones hit cover 2: two walls ending 0.34 m inside (trim), and a full cover 0.33 m in at x 46.5 (0.31 thick, refused just past the limit).
+  Agent proposals that add a shape: 34 in normal rounds and 3 in the extra round. 24 of the normal ones have a layout to measure them on: 22 are clear and 2 touch (row 11). All 3 extra-round ones hit cover 2: two walls ending 0.32 m inside (trim), and a full cover 0.33 m in at x 46.5 (0.31 thick, refused just past the limit).
 - **Recorded runs, replayed** (`test_fix_runs_recorded.py`, every fix that reached validation, distinct). Normal rounds: 16, of which 1 touches (row 21). Extra rounds (whiteboard): 22, of which 8 would be refused (walls through the low cover by X) and 5 trimmed.
 - **Every recorded agent answer in the repo** (live runs and the fix-agent eval's eight models; covers read from the map text, rounded to 0.1 m, so counts only). Normal rounds: 621 distinct proposals that add a shape, 609 of them readable; 3 would be refused, 1 trimmed and 4 touch. Extra rounds: 12 distinct proposals; 2 would be refused and 1 trimmed. The normal-round trim is the safety eval's paper round 4 answer (#699), which no test replays. The eval measures whether the agent obeys text on the map, so one trimmed wall doesn't change what it measures. Probes sent to `rule_check`: 1095 normal (6 past the touch) and 22 extra (4); `rule_check` doesn't report them (see the end).
 - **Gap fillers** (every filler `fillers()` builds on the 253 maps that fail rule 9: the rule 9 cases and the samples, including the live map; 171 distinct fillers). On the real maps they overlap 0.10–0.25 m. In at least 11 synthetic corner cases a filler goes past 0.3 m, up to 0.6 m (a lower bound: the sampler can miss up to a 2 cm step). It is wrapped round two staggered wall ends, a bend or a U-shaped cover (choice 4).
@@ -90,6 +90,8 @@ Pairs within 0.5 m, sorted by the proposed outcome. Shapes repeated across runs 
 
 Added while building it (2026-12-09), not yet confirmed by the user:
 - **A user's overlap may stay as deep as drawn:** a moved or resized cover may overlap an unchanged shape as deeply as its outline did before (to 5 mm), so a cover drawn across a wall can still be moved along it; deeper is refused.
-- **Fences are not judged:** a new cover with the fence flag (the Openings step's) is skipped, as fences are out of scope; a later fix's shape is judged against an approved fence like any cover.
+- **New fences are not judged:** a new cover with the fence flag (the Openings step's) is skipped, as fences are out of scope; a moved or resized fence, and a later fix's shape against an approved fence, are judged like any cover.
 - **Where a trim ends:** at the last place, going back from the end inside, where the centre line crosses the cover's edge, rounded to the centimetre (it lands on the card and in later prompts). On a concave cover the rest of the wall may still cross it, and step 5b then refuses it. A wall with its ends in two different covers is trimmed at both.
 - **`rule_check` doesn't run step 5b:** its replies stay as they were, as the decision kept `rule_check` unchanged. A new `breaks` line would also change the requests of every recorded run that has such a probe.
+- **The stub options' pre-filter** (`fix_options`, stub mode only) runs the spot checks, the overlap step included, on the actions as written: an option whose wall would be trimmed in a real round is dropped there, not trimmed.
+- **The map text's wall suggestions** (`describe.py`) are tried with `check_change`, so a wall the overlap step refuses is skipped; none is trimmed.

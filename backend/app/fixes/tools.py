@@ -169,7 +169,9 @@ class FixTools:
             "rules": [_rule_entry(after[i], before[i]) for i in shown],
         }
         try:  # the spot checks validation runs before the rules
-            check_spots(self.layout, after_layout, self.asked, removed_covers(typed))
+            check_spots(
+                self.layout, after_layout, self.asked, removed_covers(typed), overlaps=False
+            )
         except ActionRefused as err:
             report["breaks"] = _clip(str(err))
         return json.dumps(report, separators=(",", ":"))

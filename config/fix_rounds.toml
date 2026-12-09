@@ -10,6 +10,7 @@ max_actions = 3  # a proposal is 1 to this many actions
 move_cap_fraction = 0.2  # a spawn, X or cover moves at most this share of the map's longest side
 marker_clearance_m = 2.0  # a moved spawn or X from every wall face and cover edge
 keep_out_m = 4.0  # changed cover and walls from every spawn and X
+touch_m = 0.3  # a new wall or changed cover may overlap a cover (a cover: a wall too) this thick
 snap_max_m = 3.0  # a spot refused for clearance or keep-out moves at most this far to a valid one
 snap_spot_checks = 50  # spots per refused action checked without the rules; past them, no snap
 snap_rule_runs = 8  # of those, spots per refused action that reach the rules check

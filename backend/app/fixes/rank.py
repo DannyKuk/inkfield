@@ -4,6 +4,7 @@ import math
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
+from functools import partial
 from multiprocessing.shared_memory import SharedMemory
 from typing import Any, Protocol
 
@@ -343,8 +344,8 @@ class BotRound:
 
         A refused proposal is dropped whole, with its variants, unless `snap` moves its refused
         spots to valid ones: then the snapped proposal plays. Layouts already played in this
-        round (the same change proposed twice) are not played again. `exact`: played as given,
-        with no variants and no snap."""
+        round (the same change proposed twice) are not played again. `exact`: code's own
+        proposals, played as given, with no variants, no snap and no overlap check."""
         refusals: list[str | None] = []
         errors: list[ActionRefused | None] = []
         todo: list[
@@ -352,7 +353,11 @@ class BotRound:
         ] = []
         played_as = {o.layout.model_dump_json(): o.proposal for o in self.options}
         before, round_no, before_results = self.before, self.round_no, self.before_results
-        check = self._checked(proposals, exact) if self._large else self._check
+        check = (
+            self._checked(proposals, exact)
+            if self._large
+            else partial(self._check, overlaps=not exact)
+        )
         found: list[tuple[list[Version], Snapped | None] | str] = []
         to_snap: dict[int, tuple[list[FixAction], SpotRefused]] = {}
         for k, actions in enumerate(proposals):
@@ -434,7 +439,7 @@ class BotRound:
         pool = self._start()
         futures: dict[tuple[str, frozenset[int]], Future] = {}
         args = (self.before, self.round_no)
-        vary = [] if exact else [v for p in proposals for v in candidates(p)]
+        vary = [] if exact else [v for p in proposals for v in candidates(p, self.before)]
         for actions in [*proposals, *vary]:
             try:
                 check_round(*args, actions)
@@ -446,19 +451,27 @@ class BotRound:
             key = (after.model_dump_json(), removed)
             if key not in futures:
                 futures[key] = pool.submit(
-                    check_change, self.before, after, self.before_results, self.asked, removed
+                    check_change,
+                    self.before,
+                    after,
+                    self.before_results,
+                    self.asked,
+                    removed,
+                    overlaps=not exact,
                 )
 
         def check(before, after, before_results, removed=None) -> list[RuleResult]:
             future = futures.get((after.model_dump_json(), removed))
             if future is None or before is not self.before:
-                return self._check(before, after, before_results, removed)
+                return self._check(before, after, before_results, removed, overlaps=not exact)
             return future.result()
 
         return check
 
-    def _check(self, before, after, before_results, removed=None) -> list[RuleResult]:
-        return check_change(before, after, before_results, self.asked, removed)
+    def _check(
+        self, before, after, before_results, removed=None, overlaps=True
+    ) -> list[RuleResult]:
+        return check_change(before, after, before_results, self.asked, removed, overlaps=overlaps)
 
     def ranked(self) -> list[Option]:
         return sorted(rank(self.options), key=self.tier)  # stable: rank's order within a tier

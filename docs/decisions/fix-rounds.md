@@ -63,6 +63,7 @@ Every proposal and variant, in this order; the first failure is the one-line rea
 3. **Move cap** as above. A moved or resized cover is measured from its own outline before the change, also when the card removes another cover; a removed or added cover has no move (#844).
 4. **Marker clearance:** a moved spawn or X is at least 2 m from every wall face and cover edge. Only moved markers are checked; the user's own placement stays as drawn.
 5. **Keep-out:** added, moved or resized cover and walls stay at least 4 m from every spawn and X (only the changed shapes are checked).
+5b. **Touch, not overlap** (#888): a new wall or a new, moved or resized cover overlaps no cover, and a cover no wall, by more than 0.3 m of thickness ([rule](fix-overlap.md)).
 6. **No regression,** using the rules engine: both spawns still walk to X, no must rule that passed before fails after, and no must rule that failed before gets worse ([below](#a-failing-rule-that-gets-worse)).
 
 Added while building validation (2026-11-27), not yet confirmed by the user: how the steps read in code (`backend/app/fixes/validate.py`, numbers in `[validation]` of `config/fix_rounds.toml`). Steps 2–6 compare the layout before and after, so they work the same for every round's actions:
@@ -74,7 +75,7 @@ Added while building validation (2026-11-27), not yet confirmed by the user: how
 - **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
 - **Snap** (#505): a proposal refused at step 4 or 5 may still be played at the nearest valid spot, within 3 m ([below](#a-refused-spot-snaps-to-the-nearest-valid-one-505)). Validation itself is unchanged.
-- **Shapes against shapes** (#888, proposed, not yet confirmed): nothing checks today whether a new wall or cover runs into a cover, in any round. The proposed rule lets them touch, overlapping by up to 0.3 m. A wall end inside a cover is trimmed back to the cover's edge; any other overlap is refused ([rule](fix-overlap.md)).
+- **Shapes against shapes** (#888, confirmed 2026-12-09): a new wall or cover may touch a cover, overlapping by up to 0.3 m (`touch_m`). A new wall's end further inside a cover is trimmed back to the cover's edge before validation; any other overlap is refused at step 5b ([rule](fix-overlap.md)).
 
 #### On the map
 

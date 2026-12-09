@@ -1,0 +1,236 @@
+"""A fix's new wall or cover may touch a cover, not run into it; a wall end inside is trimmed."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.fixes.actions import (
+    ActionRefused,
+    AddWall,
+    apply_actions,
+    read_actions,
+    removed_covers,
+    settle_new_walls,
+)
+from app.fixes.answer import check_answer
+from app.fixes.overlap import TOUCH_M, strip, thickness, trim_new_walls
+from app.fixes.places import Places
+from app.fixes.random_proposer import _settled
+from app.fixes.tools import FixTools
+from app.fixes.validate import _check_overlaps, _cover_shapes, check_spots, validated
+from app.fixes.variants import candidates
+from app.layout import Cover, Layout
+from app.rules.base import check
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _layout(name: str) -> Layout:
+    return Layout.model_validate_json((FIXTURES / f"{name}.layout.json").read_text())
+
+
+# The walkthrough map before its extra round: cover 2 is the user's low cover right of X, cover 4
+# the gap filler approved in round 3, wall 12 the long wall below X.
+WALK = _layout("walkthrough-round5")
+WHITE = _layout("whiteboard-sketch")
+PAPER = _layout("paper-sketch")
+CORNER = WALK.model_copy(
+    update={
+        "covers": [
+            *WALK.covers,
+            Cover(points=[(50, 29), (52, 29), (52, 31), (50, 31)], height="low"),
+        ]
+    }
+)
+NO_FILLER = WALK.model_copy(update={"covers": WALK.covers[:4]})
+LAYOUTS = {"walk": WALK, "white": WHITE, "paper": PAPER, "corner": CORNER, "no_filler": NO_FILLER}
+TOP = (46.5, 27.2)  # the agent's wall starts here and runs down into cover 2
+EDGE = (46.5, 32.68)  # where its centre line meets cover 2's top edge, to the centimetre
+
+
+def wall(a, b) -> dict:
+    return {"action": "add_wall", "a": list(a), "b": list(b)}
+
+
+def box(x0, y0, x1, y1, height="low") -> dict:
+    return {
+        "action": "add_cover",
+        "points": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        "height": height,
+    }
+
+
+def settled(layout: Layout, raw: list[dict]) -> list:
+    return trim_new_walls(layout, settle_new_walls(layout, read_actions(raw)))
+
+
+def step(layout: Layout, typed: list, round_no: int = 5) -> ActionRefused | None:
+    """The overlap step's refusal of a settled proposal, None if it passes."""
+    after = apply_actions(layout, round_no, typed)
+    try:
+        _check_overlaps(layout, after, _cover_shapes(layout, after, removed_covers(typed)))
+    except ActionRefused as err:
+        return err
+    return None
+
+
+# (id, map, proposal, round, the new walls after the trim or None if unchanged, refusal or None)
+ROWS = [
+    ("row1", "walk", [wall(TOP, (46.5, 32.676))], 5, None, None),
+    ("row2", "walk", [wall(TOP, (46.5, 32.776))], 5, None, None),
+    ("row3", "walk", [wall(TOP, (46.5, 33.0))], 5, [(TOP, EDGE)], None),
+    ("row4", "walk", [wall(TOP, (46.5, 34.0))], 5, [(TOP, EDGE)], None),
+    ("row5", "walk", [wall(TOP, (46.5, 36.0))], 5, None, "runs through cover 2"),
+    ("row6", "walk", [wall((45.2, 34.0), (47.2, 34.0))], 5, None, "stands inside cover 2"),
+    ("row7", "walk", [wall(TOP, (46.5, 32.4))], 5, None, None),
+    ("row8", "walk", [wall((47.533, 30.0), (47.533, 36.0))], 5, None, None),
+    ("row9", "walk", [wall((47.333, 30.0), (47.333, 36.0))], 5, None, None),
+    ("row10", "walk", [wall((47.033, 30.0), (47.033, 36.0))], 5, None, "runs through cover 2"),
+    ("row11", "corner", [wall((52, 31), (57, 34))], 4, None, None),
+    ("row12", "walk", [box(47.333, 33, 48.333, 34)], 5, None, None),
+    ("row13", "walk", [box(47.133, 33, 48.133, 34)], 5, None, None),
+    ("row14", "no_filler", [box(45.9, 35.2, 46.4, 37.4)], 3, None, None),
+    ("row15", "walk", [box(46.333, 33, 48.333, 34)], 5, None, "overlaps cover 2 by 1 m"),
+    (
+        "row15-full",
+        "walk",
+        [box(46.333, 33, 48.333, 34, "full")],
+        5,
+        None,
+        "overlaps cover 2 by 1 m",
+    ),
+    ("row16", "walk", [box(45.5, 33.5, 46.5, 34.5)], 5, None, "overlaps cover 2 by 1 m"),
+    ("row17", "walk", [box(44.5, 32.3, 47.6, 35.8)], 5, None, "overlaps cover 2 by 2.3"),
+    ("row18", "walk", [box(40, 36.33, 41, 37.33)], 5, None, None),
+    ("row19", "walk", [box(40, 36.8, 41, 37.9)], 5, None, "overlaps wall 12 by 0.4 m"),
+    (
+        "row20",
+        "walk",
+        [{"action": "move_cover", "index": 4, "by": [0, -0.5]}],
+        5,
+        None,
+        "changed cover 4 overlaps cover 2 by 0.5 m",
+    ),
+    ("row21", "paper", [box(60.2, 17.0, 62.3, 17.5)], 3, None, None),
+    (
+        "row22",
+        "white",
+        [wall((46.5, 29.5), (46.5, 33.5)), wall((46.5, 33.5), (46.5, 37.5))],
+        5,
+        [((46.5, 29.5), (46.5, 32.26)), ((46.5, 35.39), (46.5, 37.5))],
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("layout", "raw", "round_no", "walls", "refusal"),
+    [pytest.param(*row[1:], id=row[0]) for row in ROWS],
+)
+def test_each_case_of_the_rule(layout, raw, round_no, walls, refusal):
+    before = LAYOUTS[layout]
+    typed = settled(before, raw)
+    asked = read_actions(raw)
+    if walls is None:
+        assert typed == asked
+    else:
+        assert [(a.a, a.b) for a in typed if isinstance(a, AddWall)] == walls
+    err = step(before, typed, round_no)
+    if refusal is None:
+        assert err is None
+    else:
+        assert err is not None and err.code == "overlap" and refusal in str(err)
+
+
+def test_the_measure_near_the_touch():
+    cover_2 = WALK.covers[2].points
+    filler = WALK.covers[4].points
+    assert thickness(strip(TOP, (46.5, 33.0)), cover_2) == pytest.approx(0.32, abs=0.01)
+    assert thickness(filler, cover_2) == pytest.approx(0.25, abs=0.01)
+    assert thickness(filler, strip(WALK.walls[12].a, WALK.walls[12].b)) < TOUCH_M
+    # The agent's full cover in the walkthrough's extra round: just past the touch.
+    agent = [(46.5, 27.2), (47.5, 27.2), (47.5, 33.0), (46.5, 33.0)]
+    assert thickness(agent, cover_2) == pytest.approx(0.31, abs=0.01)
+    assert step(WALK, settled(WALK, [box(46.5, 27.2, 47.5, 33.0, "full")])) is not None
+
+
+def test_the_approved_walkthrough_wall_is_trimmed_and_still_passes_rule_8():
+    """The card the user approved (row 4) and the agent's own wall (row 3) are one wall now."""
+    rules = check(WALK)
+    r8 = next(r for r in rules if r.id == 8)
+    assert not r8.passed and r8.value == pytest.approx(47.6, abs=0.05)
+    after, rules = validated(WALK, 5, settled(WALK, [wall(TOP, (46.5, 34.0))]), rules)
+    r8 = next(r for r in rules if r.id == 8)
+    assert r8.passed and r8.value == pytest.approx(39.6, abs=0.05)
+    assert after.walls[-1] == after.walls[-1].model_copy(update={"a": TOP, "b": EDGE})
+
+
+def test_the_agents_answer_is_trimmed_and_its_longer_version_is_the_same_wall():
+    data = {
+        "diagnosis": "Long sight lines past X.",
+        "proposals": [
+            {
+                "reason": "A wall cuts the long line (rule 8).",
+                "rule_ids": [8],
+                "actions": [
+                    {"action": "add_wall", "a": {"x": 46.5, "y": 27.2}, "b": {"x": 46.5, "y": 33.0}}
+                ],
+            }
+        ],
+    }
+    got = check_answer(5, WALK, data).proposals[0].actions
+    assert got == [AddWall(action="add_wall", a=TOP, b=EDGE)]
+    # End b 1 m further is trimmed back to the same wall, so variants play it once.
+    assert candidates(got, WALK)[0] == got
+
+
+def test_a_wall_through_a_cover_is_refused_in_plain_words():
+    with pytest.raises(ActionRefused) as err:
+        validated(WALK, 5, settled(WALK, [wall(TOP, (46.5, 36.0))]))
+    assert err.value.code == "overlap"
+    shown = Places(WALK).text(err.value.plain)
+    assert shown == "the new wall would run through the low cover right of X"
+
+
+def test_a_wall_too_short_once_trimmed_is_refused():
+    with pytest.raises(ActionRefused) as err:
+        settled(WALK, [wall((46.5, 32.0), (46.5, 34.0))])  # 0.68 m once trimmed
+    assert err.value.code == "short_wall"
+    # 1.5 m once trimmed and touching no wall: the 2 m minimum for a lone wall refuses it
+    lone = [wall((46.5, 31.2), (46.5, 34.2))]
+    checked = check_answer(5, WALK, {"diagnosis": "", "proposals": [_proposal(lone)]})
+    assert checked.proposals == [] and checked.dropped[0].code == "short_wall"
+
+
+def _proposal(actions: list[dict]) -> dict:
+    return {"reason": "A wall by X (rule 8).", "rule_ids": [8], "actions": actions}
+
+
+def test_the_random_proposer_trims_like_the_agent():
+    assert _settled(WALK, 5, [wall(TOP, (46.5, 34.0))]) == [
+        AddWall(action="add_wall", a=TOP, b=EDGE)
+    ]
+
+
+def test_code_fillers_and_fences_are_exempt_and_rule_check_unchanged():
+    deep = box(46.333, 33, 48.333, 34)
+    after = apply_actions(WALK, 5, read_actions([deep]))
+    with pytest.raises(ActionRefused):
+        check_spots(WALK, after)
+    check_spots(WALK, after, overlaps=False)  # code's gap fillers
+    fence = Cover(points=after.covers[-1].points, height="low", fence=True)
+    check_spots(WALK, WALK.model_copy(update={"covers": [*WALK.covers, fence]}))
+    out = json.loads(FixTools(WALK, 5, max_calls=10).rule_check(json.dumps([deep])))
+    assert "breaks" not in out
+
+
+def test_a_moved_cover_may_keep_an_overlap_the_user_drew():
+    """A user's cover 0.35 m into wall 12: moved along it, fine; moved deeper, refused."""
+    drawn_in = Cover(points=[(38, 36.8), (40, 36.8), (40, 37.488), (38, 37.488)], height="low")
+    drawn = WALK.model_copy(update={"covers": [*WALK.covers, drawn_in]})
+    assert thickness(drawn_in.points, strip(WALK.walls[12].a, WALK.walls[12].b)) > TOUCH_M
+    along = settled(drawn, [{"action": "move_cover", "index": 5, "by": [-1.0, 0]}])
+    assert step(drawn, along) is None
+    deeper = settled(drawn, [{"action": "move_cover", "index": 5, "by": [0, 0.05]}])
+    assert "changed cover 5 overlaps wall 12 by 0.4 m" in str(step(drawn, deeper))

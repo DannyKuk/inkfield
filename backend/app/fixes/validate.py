@@ -16,6 +16,7 @@ from app.fixes.actions import (
     removed_covers,
 )
 from app.fixes.config import load_config
+from app.fixes.overlap import TOUCH_M, how_wall_meets, over_touch, strip, thickness
 from app.layout import Cover, Layout, Point, Wall
 from app.rules.base import RuleContext, RuleResult, check, load_rules
 from app.rules.grid import WALL_THICKNESS_M, Grid, point_in_polygon
@@ -104,12 +105,14 @@ def check_change(
     before_results: list[RuleResult] | None = None,
     asked: Layout | None = None,
     removed: Collection[int] | None = None,
+    *,
+    overlaps: bool = True,
 ) -> list[RuleResult]:
     """Steps 2-6 on what changed between two layouts; `before_results` saves a rules run.
 
-    `asked` is the map the `outside` questions were asked on (`before` by default); `removed` as
-    in `check_spots`. Returns the rules' results on `after`, as `check` gives them."""
-    check_spots(before, after, asked, removed)
+    `asked` is the map the `outside` questions were asked on (`before` by default); `removed` and
+    `overlaps` as in `check_spots`. Returns the rules' results on `after`, as `check` gives them."""
+    check_spots(before, after, asked, removed, overlaps=overlaps)
     return check_no_regression(before, after, before_results)
 
 
@@ -118,12 +121,14 @@ def check_spots(
     after: Layout,
     asked: Layout | None = None,
     removed: Collection[int] | None = None,
+    *,
+    overlaps: bool = True,
 ) -> None:
     """Steps 2-5 and the `outside` answers: every check but the rules run.
 
     `removed`: the indices of the covers the change removed (`removed_covers`), so each cover
     kept is checked against its own outline before; None, for a change made another way, pairs
-    covers by outline."""
+    covers by outline. `overlaps`: False for code's own gap fillers and `rule_check`."""
     grid = Grid.from_layout(before)
     covers = _cover_shapes(before, after, removed)
     _check_called_outside(before, after, grid)
@@ -131,6 +136,8 @@ def check_spots(
     _check_on_map(before, after, grid)
     _check_clearance(before, after, covers)
     _check_keep_out(before, after, covers)
+    if overlaps:
+        _check_overlaps(before, after, covers)
     asked = before if asked is None else asked
     _check_outside_answers(before, after, asked)
     _check_answered_ground_stays_off(before, after, asked, grid)
@@ -446,6 +453,52 @@ def _check_keep_out(before: Layout, after: Layout, covers: list[_Shape]) -> None
                     plain=f"{s.label} would sit {f'{_m(gap)} m from' if gap > 0 else 'on'} "
                     f"{MARKER_NAMES[key]}, under the {_m(need)} m minimum",
                 )
+
+
+def _outline(s: _Shape) -> list[Point]:
+    return s.shape.points if isinstance(s.shape, Cover) else strip(s.shape.a, s.shape.b)
+
+
+def _check_overlaps(before: Layout, after: Layout, covers: list[_Shape]) -> None:
+    """A new wall may touch a cover, a new, moved or resized cover any shape: overlap at most
+    `touch_m` thick. Two walls are never judged, nor code's fences."""
+    walls = _wall_shapes(before, after)
+    for w in walls:
+        if not w.name.startswith("the new "):
+            continue
+        a, b = w.shape.a, w.shape.b
+        for c in covers:
+            if not over_touch(body := strip(a, b), c.shape.points):
+                continue
+            t = thickness(body, c.shape.points)
+            how = how_wall_meets(a, b, c.shape.points)
+            if how == "inside":
+                why, plain = f"stands inside {c.label}", f"would stand inside {c.label}"
+            elif how == "end":
+                why = f"runs {_m(t)} m into {c.label}; end it at the cover's edge"
+                plain = f"would run into {c.label}"
+            else:
+                why = f"runs through {c.label}; end it at the cover's edge"
+                plain = f"would run through {c.label}"
+            raise ActionRefused(f"{w.label} {why}", "overlap", f"{w.label} {plain}")
+    for s in covers:
+        if not s.changed or s.shape.fence:
+            continue
+        for o in [*covers, *walls]:
+            if o is s:
+                continue
+            other = _outline(o)
+            if not over_touch(s.shape.points, other):
+                continue
+            t = thickness(s.shape.points, other)
+            if s.was is not None and not o.changed and t <= thickness(s.was, other) + 0.005:
+                continue  # no deeper than the user drew it
+            raise ActionRefused(
+                f"{s.label} overlaps {o.label} by {_m(t)} m; it may touch it, "
+                f"at most {_m(TOUCH_M)} m in",
+                "overlap",
+                f"{s.label} would overlap {o.label} by {_m(t)} m",
+            )
 
 
 def check_no_regression(

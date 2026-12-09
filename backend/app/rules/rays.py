@@ -13,6 +13,9 @@ Point = tuple[float, float]
 WALL_R = WALL_THICKNESS_M / 2
 EPS = 1e-4  # radians: how far past a corner a grazing ray is aimed
 FIRST_BLOCK = 16  # edges in the first block tested against every direction
+# A line counts as longer only by more than this: CPUs differ in the last bits of sin and cos,
+# so a mirrored map's equal lines would otherwise pick a different winner on another machine.
+TIE_M = 1e-9
 
 
 class Scene:
@@ -156,7 +159,8 @@ def _best_run(scene: Scene, origin: Point, floor: float) -> tuple[float, np.ndar
             alive = alive[run[alive] > floor]
     if not alive.size:
         return None
-    best = alive[np.argmax(run[alive])]
+    runs = run[alive]
+    best = alive[np.argmax(runs >= runs.max() - TIE_M)]  # the first of the tied longest
     return float(run[best]), dirs[best]
 
 
@@ -172,11 +176,12 @@ def _split(order: np.ndarray) -> list[np.ndarray]:
 def longest_line(
     scene: Scene, origins: np.ndarray, beat: float = -math.inf
 ) -> tuple[float, Point, Point] | None:
-    """The longest clear line from any origin (length, from, to), if beyond `beat`."""
+    """The longest clear line from any origin (length, from, to), if beyond `beat`; the first
+    origin wins a tie."""
     found = None
     for origin in origins:
         o = (float(origin[0]), float(origin[1]))
-        best = _best_run(scene, o, beat)
+        best = _best_run(scene, o, beat + TIE_M)
         if best is not None:
             beat, direction = best
             end = (o[0] + direction[0] * beat, o[1] + direction[1] * beat)

@@ -17,8 +17,15 @@ from app.fixes.answer import check_answer
 from app.fixes.overlap import TOUCH_M, strip, thickness, trim_new_walls
 from app.fixes.places import Places
 from app.fixes.random_proposer import _settled
+from app.fixes.snap import Snapped, snap
 from app.fixes.tools import FixTools
-from app.fixes.validate import _check_overlaps, _cover_shapes, check_spots, validated
+from app.fixes.validate import (
+    SpotRefused,
+    _check_overlaps,
+    _cover_shapes,
+    check_spots,
+    validated,
+)
 from app.fixes.variants import candidates
 from app.layout import Cover, Layout
 from app.rules.base import check
@@ -234,3 +241,15 @@ def test_a_moved_cover_may_keep_an_overlap_the_user_drew():
     assert step(drawn, along) is None
     deeper = settled(drawn, [{"action": "move_cover", "index": 5, "by": [0, 0.05]}])
     assert "changed cover 5 overlaps wall 12 by 0.4 m" in str(step(drawn, deeper))
+
+
+def test_a_snapped_wall_is_trimmed_at_the_spot_it_lands():
+    """Refused for keep-out, the wall moves 1.2 m off X, into cover 2, and ends at its edge."""
+    asked = read_actions([wall((50.0, 34.0), (44.0, 34.0))])
+    rules = check(WALK)
+    with pytest.raises(SpotRefused) as err:
+        validated(WALK, 5, asked, rules)
+    got = snap(WALK, 5, asked, err.value, rules)
+    assert isinstance(got, Snapped)
+    assert got.actions == [AddWall(action="add_wall", a=(51.0, 34.6), b=(47.33, 34.6))]
+    assert got.note == "1.2 m away from X, to keep 4 m clear"

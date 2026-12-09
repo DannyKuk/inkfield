@@ -1,16 +1,19 @@
 """Record and replay model calls at the HTTP level: one key-hashed JSON file per call."""
 
+import base64
 import hashlib
+import io
 import json
 import re
 import time
 from collections.abc import Callable, Iterable
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import httpx
+from PIL import Image
 
 # Account-linked ids that the repo must not carry (the generation id, reasoning blobs).
 DROP_KEYS = {"id", "user", "request_id", "generation_id", "response_id", "session_id"}
@@ -67,9 +70,41 @@ def scrub_ids(obj: Any, tool_ids: dict[str, str]) -> Any:
     return out
 
 
+PNG_URL = "data:image/png;base64,"
+
+
+def pixel_digest(png: bytes) -> str:
+    """Hash of a PNG's decoded pixels (mode, size, data), whatever compressed it."""
+    with Image.open(io.BytesIO(png)) as image:
+        image.load()
+        head = f"{image.mode}|{image.width}x{image.height}|{image.getpalette()}|"
+        if (alpha := image.info.get("transparency")) is not None:  # tRNS changes how it looks
+            head += f"t={alpha!r}|"
+        return hashlib.sha256(head.encode() + image.tobytes()).hexdigest()
+
+
+@lru_cache(maxsize=512)
+def _pixels_of(url: str) -> str:
+    try:
+        return "png-pixels:" + pixel_digest(base64.b64decode(url[len(PNG_URL) :], validate=True))
+    except Exception:  # not a decodable PNG: the text itself keys it
+        return url
+
+
+def pixelate(obj: Any) -> Any:
+    """Swaps each PNG data URL in a body for a hash of its pixels."""
+    if isinstance(obj, list):
+        return [pixelate(v) for v in obj]
+    if isinstance(obj, dict):
+        return {k: pixelate(v) for k, v in obj.items()}
+    if isinstance(obj, str) and obj.startswith(PNG_URL):
+        return _pixels_of(obj)
+    return obj
+
+
 def request_key(body: Any) -> str:
     """Replay key of a request body. The whole body counts, so filled-in values do too."""
-    canonical = json.dumps(scrub_ids(body, {}), sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(pixelate(scrub_ids(body, {})), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 

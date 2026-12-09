@@ -2,11 +2,11 @@
 
 The ready-to-paste text for a public project post, with the cover image [`project-post-cover.png`](project-post-cover.png) (1600x1000, 16:10). Everything between the two lines below goes into the description field. Section lines like "What it does" become headings with the editor's Paragraph menu, and lists become bullet lists. Pasted Markdown is not rendered. Each `[Image: …]` line marks where to insert that image with the editor's image button; the line under it is its caption.
 
-**Title:** Inkfield: sketch a shooter map, bots playtest it, you approve the fixes
+**Title:** Inkfield: a fix agent for shooter maps you sketch
 
 ---
 
-Draw a shooter map on paper. Inkfield turns it into 3D, lets bots playtest it, and proposes fixes you approve until the map is fair.
+Draw a shooter map on paper. Inkfield turns it into 3D, lets bots playtest it, and a fix agent proposes changes you approve until the map is fair.
 
 What it does
 
@@ -14,14 +14,13 @@ Inkfield is for people who are not level designers and want to try a map idea. Y
 
 How the AI works
 
-- Code does everything it can check. OpenCV reads the sketch, the rules and the bots are plain code, and none of them calls a model.
-- A small decision model only answers typed questions such as "is this letter A, B or X?". A count check backs it up, and when it is unsure the app asks you.
-- One fixed LangGraph workflow, not a free agent. It saves its state after every step and pauses for your answer; a killed server resumes where it stopped.
-- In a fix round a cheap model proposes up to three changes. Code validates them, the bots test every option, and the best are re-tested with sides swapped before you see them.
+- A fix agent. Each round, a cheap model (Luna) calls read-only tools to look at the map (rule check, line of sight, walking distance), then proposes up to three changes in a strict schema. Code validates them, the bots test every option, and the best are re-tested with sides swapped. If none meets the goal, a second call sees how the first ideas measured. Approved fixes from earlier runs come back as memory in the prompt.
+- Inside a fixed workflow. A LangGraph graph runs read, check, playtest, fix and scene, saves its state after every step and stops for your approval; a killed server resumes where it stopped. The agent decides how to fix the map, never whether a change goes in.
+- Code for everything checkable. OpenCV reads the sketch, and the rules and the bots are plain code. A small decision model only answers typed questions such as "is this letter A, B or X?"; when it is unsure, the app asks you.
 - A full run costs about 1 to 2 cents. Every model call can be recorded and replayed, so tests and the Docker demo never call a model.
 
 [Image: project-post-flow.png]
-One fixed workflow: code reads, checks and playtests; a model only proposes fixes and answers small typed questions.
+The fix agent works inside a fixed workflow: code reads, checks and playtests, the agent proposes, and you approve.
 
 How I know it works
 

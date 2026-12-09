@@ -81,6 +81,8 @@ test("shows the site header with the Usage link active", async () => {
   expect(screen.getByRole("banner")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("link", { name: "Evals" })).not.toHaveAttribute("aria-current");
+  expect(screen.getByRole("link", { name: "Usage" }).className).toContain("bg-primary");
+  expect(screen.getByRole("link", { name: "Evals" }).className).not.toContain("bg-primary");
   await screen.findByRole("region", { name: "Totals" });
 });
 
@@ -122,4 +124,6 @@ test("no file of the showcase links to the usage page", () => {
   expect(files.length).toBeGreaterThan(3);
   const linking = files.filter((f) => /["'`]\/usage\b/.test(readFileSync(f, "utf8")));
   expect(linking).toEqual([]);
+  const withHeader = files.filter((f) => /site-header|SiteHeader/.test(readFileSync(f, "utf8")));
+  expect(withHeader).toEqual([]);
 });

@@ -302,6 +302,33 @@ h1 {
   transform: rotate(-2deg);
 }
 
+.hero-figure .hero-photo {
+  position: absolute;
+  left: -20px;
+  bottom: -30px;
+  width: clamp(100px, 17%, 220px);
+  height: auto;
+  border: 1.5px solid var(--edge);
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 var(--shadow);
+  background: var(--paper);
+  transform: rotate(-4deg);
+}
+.hero-figure .note {
+  left: auto;
+  right: 8px;
+}
+/* Narrow: caption wraps right of the photo, photo stays inside the page padding */
+@media (max-width: 640px) {
+  .hero-figure .hero-photo {
+    left: -14px;
+  }
+  .hero-figure .note {
+    max-width: calc(100% - 112px);
+    text-align: right;
+  }
+}
+
 /* Replay slot */
 .section-head {
   display: flex;

@@ -111,7 +111,7 @@ describe("built page", () => {
   });
 
   it("keeps the film and the posters small", () => {
-    for (const [name, max] of [["inkfield.mp4", 5_000_000], ["film-poster.webp", 300_000], ["hero.webp", 400_000]] as const) {
+    for (const [name, max] of [["inkfield.mp4", 5_000_000], ["film-poster.webp", 300_000], ["hero.webp", 400_000], ["hero-photo.webp", 20_000]] as const) {
       expect(statSync(join(out, name)).size, name).toBeLessThan(max);
     }
   });

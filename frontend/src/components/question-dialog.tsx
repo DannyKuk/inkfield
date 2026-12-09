@@ -155,7 +155,7 @@ function AnswerBar({
   extra?: ReactNode;
 }) {
   return (
-    <DialogFooter className="sticky -bottom-4 items-center bg-popover sm:justify-between">
+    <DialogFooter className="sticky -bottom-[calc(1rem+1px)] items-center bg-popover sm:justify-between">
       <p className={cn("text-sm", canSend ? "text-ok" : "text-muted-foreground")} role="status">
         {status}
       </p>

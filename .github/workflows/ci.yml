@@ -65,44 +65,6 @@ jobs:
         run: >-
           uv run pytest -m "serial and not budget" -rfE
           --deselect "tests/test_check_bounds.py::test_a_layout_at_the_caps_checks_in_seconds[band]"
-      - name: pixel diagnostic (temporary)
-        if: ${{ matrix.shard == 1 && !cancelled() }}
-        run: |
-          PYTHONPATH=. uv run python - <<'PY'
-          import hashlib
-          import io
-          import platform
-          from pathlib import Path
-
-          import numpy as np
-          from PIL import Image, features
-
-          from app.llm.decision import Picture
-          from app.reader import load_image, read_sketch
-          from app.reader.markers import _picture
-
-
-          def h(b):
-              return hashlib.sha256(b).hexdigest()[:12]
-
-
-          def px(png):
-              return h(np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).tobytes())
-
-
-          print("zlib", features.version("zlib"), "arch", platform.machine())
-          for p in sorted(Path("tests/fixtures/jev/cutouts").glob("*.png"))[:3]:
-              pic = Picture.from_bytes(p.read_bytes())
-              print("cutout", p.name, "png", h(pic.png), "pixels", px(pic.png))
-          root = Path("..") / "docs" / "samples"
-          for name in ("paper-sketch", "digital-sketch"):
-              reading = read_sketch(load_image(root / f"{name}.png"))
-              print(name, "cutouts", len(reading.cutouts))
-              for i, c in enumerate(reading.cutouts[:4]):
-                  pic = _picture(c.image)
-                  raw = h(np.ascontiguousarray(c.image).tobytes())
-                  print(" ", i, "raw", raw, "png", h(pic.png), "pixels", px(pic.png))
-          PY
 
   frontend:
     runs-on: ubuntu-latest

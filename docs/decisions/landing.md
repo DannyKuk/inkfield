@@ -71,7 +71,7 @@ The replay panel plays the whiteboard photo's saved run from static files in `la
 **Source and script.** `landing/replay-source/whiteboard/{option_1,skip}.json` are the saved paths cut down to what the replay reads (the run's events, stage rows, kill maps, the other rounds' frames and the photo crops inside the reader question are dropped; no number is changed). `landing/replay-source/manifest.json` pins the photo and scenes by size and hash and records the commit they came from. `backend/scripts/make_replay_data.py` has two commands:
 
 - `cd backend && uv run python -m scripts.make_replay_data` builds `landing/public/replay/*.json` from the source. Works without the demo branch.
-- `... make_replay_data import <git ref>` re-cuts the source and copies the photo and scenes from a ref that holds `demo/seed/whiteboard/` (it was `issue-822-interactive-demo`). Only needed when the paths are recorded again.
+- `... make_replay_data import <git ref>` re-cuts the source and copies the photo and scenes from a ref that holds `demo/seed/whiteboard/`. The ref this data came from, `issue-822-interactive-demo`, was deleted on 2026-12-09, so the current files can't be re-cut; a re-import needs the paths recorded again under `demo/seed/whiteboard/`. `manifest.json` still names that branch and commit as where the files came from.
 
 `backend/tests/test_replay_data.py` rebuilds the files and compares them byte for byte, checks each number against the source, pins the headline numbers, checks size, host paths, keys, embedded images and the photo's PNG chunks.
 

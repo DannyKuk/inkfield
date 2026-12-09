@@ -19,6 +19,9 @@ import {
   diffLayouts,
   killsText,
   laneCaptions,
+  pointAlong,
+  walkEffect,
+  walkLabel,
   ruleInfo,
   ruleNames,
   removedPieces,
@@ -168,6 +171,57 @@ test("each rule drawn gets one caption, in the order of its lines", () => {
   ]);
   expect(laneCaptions([{ rule: 8, kind: "sight", points: [[0, 0], [1, 1]] }])).toEqual(["The dashed line is the long sight line this fix blocks."]);
   expect(laneCaptions([])).toEqual([]);
+});
+
+const walk = (spawn: "A" | "B", timeS: number, phase?: "after") => ({
+  rule: 11,
+  kind: "walk" as const,
+  points: [[0, 0], [10, 0]] as [number, number][],
+  spawn,
+  lengthM: timeS * 5,
+  timeS,
+  ...(phase ? { phase } : {}),
+});
+
+test("a walk keeps its spawn, metres, seconds and map when the question sends them", () => {
+  const sent = [
+    { rule: 11, kind: "walk", points: [[0, 0], [10, 0]], options: ["o"], spawn: "B", length_m: 40.6, time_s: 8.1, phase: "after" },
+    { rule: 11, kind: "walk", points: [[0, 0], [10, 0]], options: ["o"], spawn: null, length_m: null, time_s: null, phase: null },
+  ];
+  expect(cardLanes({ id: "o", fixes: [] }, sent, null)).toEqual([
+    { rule: 11, kind: "walk", points: [[0, 0], [10, 0]], spawn: "B", lengthM: 40.6, timeS: 8.1, phase: "after" },
+    { rule: 11, kind: "walk", points: [[0, 0], [10, 0]] },
+  ]);
+});
+
+test("Now and After each get their own captions and lines", () => {
+  const lanes = [walk("A", 6), walk("B", 8), walk("A", 6, "after"), walk("B", 6.2, "after")];
+  expect(laneCaptions(lanes, "before")).toEqual(["The dotted lines are the walks to X this fix evens out."]);
+  expect(laneCaptions(lanes, "after")).toEqual(["The dotted lines are the walks to X after this fix."]);
+  expect(laneCaptions([walk("A", 6)], "after")).toEqual([]);
+});
+
+test("a walk is labelled with its spawn, metres and seconds", () => {
+  expect(walkLabel(walk("B", 8))).toBe("B 40.0 m, 8.0 s");
+  expect(walkLabel({ rule: 8, kind: "sight", points: [[0, 0], [1, 1]] })).toBe("");
+  expect(walkLabel({ rule: 11, kind: "walk", points: [[0, 0], [1, 1]] })).toBe("");
+});
+
+test("a point along a bent line", () => {
+  const line: [number, number][] = [[0, 0], [10, 0], [10, 10]];
+  expect(pointAlong(line, 0)).toEqual([0, 0]);
+  expect(pointAlong(line, 0.5)).toEqual([10, 0]);
+  expect(pointAlong(line, 0.75)).toEqual([10, 5]);
+  expect(pointAlong(line, 1)).toEqual([10, 10]);
+});
+
+test("the effect line says who now reaches X about as fast as the other, with the gap before and after", () => {
+  const lanes = [walk("A", 6.2), walk("B", 8.1), walk("A", 6.2, "after"), walk("B", 6.4, "after")];
+  expect(walkEffect(lanes)).toBe("B now reaches X about as fast as A: the walks were 1.9 s apart, now 0.2 s.");
+  const flipped = [walk("A", 8.1), walk("B", 6.2), walk("A", 6.4, "after"), walk("B", 6.2, "after")];
+  expect(walkEffect(flipped)).toMatch(/^A now reaches X about as fast as B/);
+  expect(walkEffect([walk("A", 6.2), walk("B", 8.1)])).toBeNull(); // no walks after
+  expect(walkEffect([])).toBeNull();
 });
 
 const side = (rate: number | null) => ({ a_win_rate: rate, a_win_ci95: null });

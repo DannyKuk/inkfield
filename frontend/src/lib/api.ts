@@ -71,6 +71,11 @@ export interface CardLane {
   points: Point[];
   /** Ids of the cards whose change clears the rule. */
   options: string[];
+  /** A walk's spawn, metres and seconds to X, and the map it is on; null on a sight line and in older runs. */
+  spawn?: "A" | "B" | null;
+  length_m?: number | null;
+  time_s?: number | null;
+  phase?: "now" | "after" | null;
 }
 
 /** The bots' numbers on the map as it is now. */

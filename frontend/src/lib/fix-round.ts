@@ -141,6 +141,12 @@ export interface Lane {
   rule: number;
   kind: "sight" | "walk";
   points: Point[];
+  /** A walk's spawn, metres and seconds to X. */
+  spawn?: "A" | "B";
+  lengthM?: number;
+  timeS?: number;
+  /** The map a walk is on: as it is now (the default) or after the card. */
+  phase?: "now" | "after";
 }
 
 /**
@@ -166,9 +172,19 @@ export function cardLanes(
       lane.points.every(isPoint) &&
       Array.isArray(lane.options) &&
       lane.options.includes(option.id);
-    return ok ? [{ rule: lane.rule as number, kind: lane.kind as Lane["kind"], points: lane.points as Point[] }] : [];
+    if (!ok) return [];
+    const out: Lane = { rule: lane.rule as number, kind: lane.kind as Lane["kind"], points: lane.points as Point[] };
+    if (lane.kind === "walk") {
+      if (lane.spawn === "A" || lane.spawn === "B") out.spawn = lane.spawn;
+      if (typeof lane.length_m === "number") out.lengthM = lane.length_m;
+      if (typeof lane.time_s === "number") out.timeS = lane.time_s;
+      if (lane.phase === "after") out.phase = "after";
+    }
+    return [out];
   });
 }
+
+const AFTER_WALKS = "The dotted lines are the walks to X after this fix.";
 
 const LANE_CAPTIONS: Record<number, string> = {
   2: "The dashed line is where the spawns see each other.",
@@ -177,9 +193,56 @@ const LANE_CAPTIONS: Record<number, string> = {
   11: "The dotted lines are the walks to X this fix evens out.",
 };
 
-/** One caption per rule drawn, in the order the lines come. */
-export function laneCaptions(lanes: readonly Lane[]): string[] {
-  return [...new Set(lanes.map((lane) => lane.rule))].flatMap((rule) => (LANE_CAPTIONS[rule] ? [LANE_CAPTIONS[rule]] : []));
+/** The lanes drawn on a card's map: Now shows the current map's lines, After the walks on the changed map. */
+export const lanesOf = (lanes: readonly Lane[], view: "before" | "after"): Lane[] =>
+  lanes.filter((lane) => (lane.phase ?? "now") === (view === "after" ? "after" : "now"));
+
+/** One caption per rule drawn on the map in `view`, in the order the lines come. */
+export function laneCaptions(lanes: readonly Lane[], view: "before" | "after" = "before"): string[] {
+  const shown = lanesOf(lanes, view);
+  if (view === "after") return shown.length ? [AFTER_WALKS] : [];
+  return [...new Set(shown.map((lane) => lane.rule))].flatMap((rule) => (LANE_CAPTIONS[rule] ? [LANE_CAPTIONS[rule]] : []));
+}
+
+/** The label of a walk on the map: its spawn, metres and seconds to X; empty without the numbers. */
+export function walkLabel(lane: Lane): string {
+  if (lane.kind !== "walk" || !lane.spawn || lane.lengthM === undefined || lane.timeS === undefined) return "";
+  return `${lane.spawn} ${lane.lengthM.toFixed(1)} m, ${lane.timeS.toFixed(1)} s`;
+}
+
+/** The point `share` (0 to 1) of the way along a line, for a label. */
+export function pointAlong(points: readonly Point[], share: number): Point {
+  const steps = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  let left = steps.reduce((sum, d) => sum + d, 0) * share;
+  for (const [i, d] of steps.entries()) {
+    if (left <= d || i === steps.length - 1) {
+      const t = d > 0 ? Math.min(left / d, 1) : 0;
+      return [points[i][0] + (points[i + 1][0] - points[i][0]) * t, points[i][1] + (points[i + 1][1] - points[i][1]) * t];
+    }
+    left -= d;
+  }
+  return points[0];
+}
+
+const seconds = (n: number) => `${n.toFixed(1)} s`;
+
+/**
+ * The effect of a card that evens out the walks, in one plain line: the spawn that reached X later
+ * now reaches it about as fast as the other. Null without both spawns' times now and after.
+ */
+export function walkEffect(lanes: readonly Lane[]): string | null {
+  const times = (phase: "now" | "after") => {
+    const walks = lanes.filter((lane) => lane.kind === "walk" && (lane.phase ?? "now") === phase);
+    const a = walks.find((lane) => lane.spawn === "A")?.timeS;
+    const b = walks.find((lane) => lane.spawn === "B")?.timeS;
+    return a === undefined || b === undefined ? null : { a, b };
+  };
+  const now = times("now");
+  const after = times("after");
+  if (!now || !after || now.a === now.b) return null;
+  const [slow, fast] = now.a > now.b ? ["A", "B"] : ["B", "A"];
+  const gap = Math.abs(after.a - after.b);
+  return `${slow} now reaches X about as fast as ${fast}: the walks were ${seconds(Math.abs(now.a - now.b))} apart, now ${seconds(gap)}.`;
 }
 
 // Enough digits that a share just out of the band never reads as 55.0%.

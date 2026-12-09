@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FixRoundQuestion, OpeningsQuestion, Question } from "@/lib/api";
 import fixture from "@/lib/fix-round.fixture.json";
 import { hasCards } from "@/lib/question";
+import { cardLanes } from "@/lib/fix-round";
 import { ChangeMap } from "./change-map";
 import { FixRoundCards } from "./fix-round-cards";
 
@@ -590,7 +591,7 @@ test("a card that fixes no rule says what it improves, from the server's text", 
 // The change outline on the maps.
 const kinds = (root: ParentNode, name: string) => root.querySelectorAll(`[data-kind="${name}"]`);
 
-test("a moved spawn: before rings the old spot, after fades it and rings the new one", () => {
+test("a moved spawn: before rings the old spot, after outlines it with an arrow and rings the new one", () => {
   const { before, after } = round1.options[0];
   const [fromX, fromY] = before.markers.spawn_b;
   const [toX] = after.markers.spawn_b;
@@ -601,12 +602,55 @@ test("a moved spawn: before rings the old spot, after fades it and rings the new
     </>,
   );
   const [now, later] = Array.from(container.querySelectorAll('[data-testid="change-outline"]'));
-  expect(kinds(now, "ghost-marker")).toHaveLength(0);
+  const [nowMap, laterMap] = Array.from(container.querySelectorAll('[data-testid="map-2d"]'));
+  expect(kinds(nowMap, "ghost-marker")).toHaveLength(0);
+  expect(kinds(nowMap, "move-arrow")).toHaveLength(0);
   expect(kinds(now, "change-ring")[0]).toHaveAttribute("cx", String(fromX));
   expect(kinds(now, "change-ring")[0]).toHaveAttribute("cy", String(fromY));
-  expect(kinds(later, "ghost-marker")).toHaveLength(1);
-  expect(kinds(later, "ghost-marker")[0].querySelector("circle")).toHaveAttribute("cx", String(fromX));
+  expect(kinds(laterMap, "ghost-marker")).toHaveLength(1);
+  const old = kinds(laterMap, "ghost-marker")[0].querySelector("circle")!;
+  expect(old).toHaveAttribute("cx", String(fromX));
+  expect(old).toHaveClass("fill-none"); // an outline, not a second marker
+  expect(kinds(laterMap, "ghost-marker")[0].querySelector("text")).toBeNull(); // no second letter
+  expect(kinds(laterMap, "move-arrow")).toHaveLength(1);
   expect(kinds(later, "change-ring")[0]).toHaveAttribute("cx", String(toX));
+});
+
+const WALKS: FixRoundQuestion["lanes"] = [
+  { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "A", length_m: 31.2, time_s: 6.2, phase: "now" },
+  { rule: 11, kind: "walk", points: [[52.9, 10.5], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "B", length_m: 40.6, time_s: 8.1, phase: "now" },
+  { rule: 11, kind: "walk", points: [[13, 34.7], [20, 25], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "A", length_m: 31.2, time_s: 6.2, phase: "after" },
+  { rule: 11, kind: "walk", points: [[48, 14], [32.3, 19.9]], options: ["move_spawn_b"], spawn: "B", length_m: 32, time_s: 6.4, phase: "after" },
+];
+
+test("a card that evens out the walks leads with one plain line and draws the labelled walks in Now and After", () => {
+  show({ ...round1, lanes: WALKS });
+  const first = within(cards()[0]);
+  expect(first.getByTestId("card-effect")).toHaveTextContent("B now reaches X about as fast as A: the walks were 1.9 s apart, now 0.2 s.");
+  expect(cards()[0].firstElementChild!.nextElementSibling!.firstElementChild).toBe(first.getByTestId("card-effect")); // before the map
+  fireEvent.click(first.getByRole("button", { name: "Now" }));
+  expect(kinds(cards()[0], "walk-line")).toHaveLength(2);
+  expect(Array.from(kinds(cards()[0], "walk-label")).map((n) => n.textContent)).toEqual(["A 31.2 m, 6.2 s", "B 40.6 m, 8.1 s"]);
+  fireEvent.click(first.getByRole("button", { name: "After" }));
+  expect(kinds(cards()[0], "walk-line")).toHaveLength(2);
+  expect(Array.from(kinds(cards()[0], "walk-label")).map((n) => n.textContent)).toEqual(["A 31.2 m, 6.2 s", "B 32.0 m, 6.4 s"]);
+  expect(first.getByText("The dotted lines are the walks to X after this fix.")).toBeInTheDocument();
+  expect(first.queryByText(/this fix evens out/)).not.toBeInTheDocument();
+  // The card with no walks of its own has no effect line.
+  expect(within(cards()[1]).queryByTestId("card-effect")).not.toBeInTheDocument();
+});
+
+test("the walks and the old spot sit under the markers, so no letter is crossed", () => {
+  const { before, after } = round1.options[0];
+  const lanes = cardLanes({ id: "move_spawn_b", fixes: [11] }, WALKS, null);
+  const { container } = render(<ChangeMap view="after" before={before} after={after} lanes={lanes} />);
+  const children = Array.from(container.querySelector('[data-testid="map-2d"]')!.children);
+  const at = (selector: string) => children.findIndex((el) => el.matches(selector));
+  const markers = ["spawn_a", "spawn_b", "objective"].map((key) => at(`[data-kind="${key}"]`));
+  expect(markers.every((i) => i >= 0)).toBe(true);
+  expect(at('[data-testid="change-under"]')).toBeGreaterThanOrEqual(0);
+  for (const i of markers) expect(i).toBeGreaterThan(at('[data-testid="change-under"]'));
+  expect(at('[data-testid="change-outline"]')).toBeGreaterThan(Math.max(...markers)); // the old spot and its arrow
 });
 
 test("an added cover is outlined after and not before", () => {

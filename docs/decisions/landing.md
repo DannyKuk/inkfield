@@ -155,4 +155,4 @@ Decided in #862. The model shows where each failing rule's problem is, as the ap
 
 ## Deploy
 
-The page ships as one nginx image (`landing/Dockerfile`), built by Coolify from `main`, like Bleep's site. It has no compose file, since there is nothing else to run. nginx keeps no access log and hides its version, and answers `/healthz` for the image's health check (#871). Hashed `/assets/` files are cached for a year, and text, JSON and `.glb` are gzipped (the Industrial scene goes from about 600 kB to 63 kB). Steps: `docs/setup.md`, "Landing page (deploy)".
+The page ships as one nginx image (`landing/Dockerfile`), built by Coolify from `main`, like Bleep's site. Deploys are by hand (Redeploy in Coolify), not on every push, since the page rarely changes. It has no compose file, since there is nothing else to run. nginx keeps no access log and hides its version, and answers `/healthz` for the image's health check (#871). Hashed `/assets/` files are cached for a year, and text, JSON and `.glb` are gzipped (the Industrial scene goes from about 600 kB to 63 kB). Steps: `docs/setup.md`, "Landing page (deploy)".

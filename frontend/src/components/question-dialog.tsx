@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter } from "@/compon
 import { MARKERS, MarkerGlyph, WallLine } from "@/components/map-shapes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { FixRoundQuestion, OpeningsQuestion, Question, SuggestionsQuestion } from "@/lib/api";
+import { groupOpen, type FixRoundQuestion, type OpeningsQuestion, type Question, type SuggestionsQuestion } from "@/lib/api";
 import type { ModelPreview } from "@/lib/card-preview";
 import {
   areaOf,
@@ -702,10 +702,15 @@ function SuggestionsForm({ question, sending, failed, onAnswer }: FormProps) {
     <>
       <DialogHead eyebrow={FIX} title={ask.question} description={ask.body} />
       <ul aria-label="Suggested rules still open" className="flex flex-col gap-2 text-sm">
-        {ask.open.map((item, i) => (
-          <li key={`${item.rule}.${i}`} data-rule={item.rule} className="border-l-2 border-dashed border-should pl-2.5">
-            <b className="font-mono text-should">{item.rule}</b> <b className="font-semibold">{item.name}</b>: {item.text}
+        {groupOpen(ask.open).map((item) => (
+          <li key={item.rule} data-rule={item.rule} className="border-l-2 border-dashed border-should pl-2.5">
+            <b className="font-mono text-should">{item.rule}</b> <b className="font-semibold">{item.name}</b>
             {!item.aimed && <span className="text-muted-foreground"> (this round doesn&apos;t aim at it)</span>}
+            <ul aria-label={`Open checks of rule ${item.rule}`} className="mt-0.5 flex flex-col gap-0.5">
+              {item.checks.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>

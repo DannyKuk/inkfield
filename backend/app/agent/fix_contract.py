@@ -243,11 +243,11 @@ def openings_ask(found: dict[str, Any]) -> dict[str, Any]:
 
 
 class OpenSuggestion(_Model):
-    """A failing suggested rule the question lists; rule 8 once per failing check."""
+    """A failing suggested rule the question lists, once, with a line per failing check."""
 
     rule: int
     name: str
-    text: str  # the first sentence of the rule's explanation
+    checks: list[str] = Field(min_length=1)  # one sentence per failing check
     aimed: bool  # the extra round aims at it
 
 

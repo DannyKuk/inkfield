@@ -184,8 +184,8 @@ def checks(rule: Mapping[str, Any]) -> list[str]:
 
 
 def open_rules(check_rules: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The failing suggestions for the question, rule 8 first: `{rule, name, text, aimed}`, rule 8
-    once per failing check."""
+    """The failing suggestions for the question, rule 8 first: `{rule, name, checks, aimed}`, one
+    entry per rule with a sentence for each of its failing checks."""
     found = [r for r in check_rules if r.get("kind") == "suggest" and not r.get("passed")]
     found.sort(key=lambda r: (r["id"] != AIM_RULE, r["id"]))
     out = []
@@ -194,10 +194,14 @@ def open_rules(check_rules: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
             texts = checks(r) or [r["name"]]
         else:
             texts = (_sentences(r.get("explanation") or "") or [r["name"]])[:1]
-        out += [
-            {"rule": r["id"], "name": r["name"], "text": f"{t}.", "aimed": r["id"] == AIM_RULE}
-            for t in texts
-        ]
+        out.append(
+            {
+                "rule": r["id"],
+                "name": r["name"],
+                "checks": [f"{t}." for t in texts],
+                "aimed": r["id"] == AIM_RULE,
+            }
+        )
     return out
 
 

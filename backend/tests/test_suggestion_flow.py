@@ -52,7 +52,7 @@ def test_a_met_goal_with_rule_8_failing_asks_before_the_openings(
     found = ask(run)
     assert (run.stage, found["kind"], found["extra"]) == ("ask_suggestions", "suggestions", 1)
     assert calls.order == ["read", "check", "playtest", "ask_suggestions"]
-    assert [o["rule"] for o in found["open"]] == [8] and found["open"][0]["text"] == LONG
+    assert [o["rule"] for o in found["open"]] == [8] and found["open"][0]["checks"] == [LONG]
     with pytest.raises(InvalidAnswer):
         reply(settings, run, "stop")
 

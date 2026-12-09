@@ -63,6 +63,31 @@
         </figure>
       </section>
 
+      <section id="film" class="wrap film" aria-labelledby="film-title">
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="/film-poster.webp"
+          width="1280"
+          height="720"
+          aria-label="Inkfield launch film: a whiteboard sketch becomes a fair, themed 3D map"
+        >
+          <source src="/inkfield.mp4" type="video/mp4" />
+          Your browser can't play the film here. The film is at
+          <a href="inkfield.mp4">the film file</a>.
+        </video>
+        <div class="film-copy">
+          <h2 id="film-title">Watch it in a minute</h2>
+          <p class="lead">A paper sketch becomes a fair, themed map, in about a minute of film.</p>
+          <h3 class="eyebrow">Built with</h3>
+          <p class="built">
+            Python, FastAPI, LangGraph, OpenCV, SQLite · Blender, headless · Next.js, three.js · models via
+            OpenRouter, recorded and replayed · Docker
+          </p>
+        </div>
+      </section>
+
       <section id="replay" class="wrap" aria-labelledby="replay-title">
         <div class="section-head">
           <h2 id="replay-title">One saved run. You make the call.</h2>
@@ -124,31 +149,6 @@
           {{evalCards}}
         </ul>
         <p class="muted misses">{{misses}}</p>
-      </section>
-
-      <section id="film" class="wrap film" aria-labelledby="film-title">
-        <video
-          controls
-          playsinline
-          preload="none"
-          poster="/film-poster.webp"
-          width="1280"
-          height="720"
-          aria-label="Inkfield launch film: a whiteboard sketch becomes a fair, themed 3D map"
-        >
-          <source src="/inkfield.mp4" type="video/mp4" />
-          Your browser can't play the film here. The film is at
-          <a href="inkfield.mp4">the film file</a>.
-        </video>
-        <div class="film-copy">
-          <h2 id="film-title">Watch it in a minute</h2>
-          <p class="lead">A paper sketch becomes a fair, themed map, in about a minute of film.</p>
-          <h3 class="eyebrow">Built with</h3>
-          <p class="built">
-            Python, FastAPI, LangGraph, OpenCV, SQLite · Blender, headless · Next.js, three.js · models via
-            OpenRouter, recorded and replayed · Docker
-          </p>
-        </div>
       </section>
     </main>
 

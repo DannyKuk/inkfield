@@ -69,13 +69,18 @@ export interface CardLane {
   rule: number;
   kind: "sight" | "walk";
   points: Point[];
-  /** Ids of the cards whose change clears the rule. */
+  /** Ids of the cards that clear the rule (rule 11: or move its gap). */
   options: string[];
   /** A walk's spawn, metres and seconds to X, and the map it is on; null on a sight line and in older runs. */
   spawn?: "A" | "B" | null;
   length_m?: number | null;
   time_s?: number | null;
   phase?: "now" | "after" | null;
+  /** An after walk: rule 11 passes on the card's map. */
+  clears?: boolean | null;
+  /** A walk's rule 11 percentage on its map, and the rule's limit. */
+  gap_pct?: number | null;
+  limit_pct?: number | null;
 }
 
 /** The bots' numbers on the map as it is now. */

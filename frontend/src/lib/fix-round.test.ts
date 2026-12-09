@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import type { FixRoundQuestion } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
+import type { Lane } from "./fix-round";
 import fixture from "./fix-round.fixture.json";
 import {
   borderlineTip,
@@ -252,6 +253,61 @@ test("the effect line gives both times when the gap grew or stayed large, and no
   const shrankNotClose = [walk("A", 9), walk("B", 5), walk("A", 7, "after"), walk("B", 5, "after")];
   expect(walkEffect(shrankNotClose)).toBe("A now reaches X in 7.0 s (was 9.0 s) and B in 5.0 s: the walks were 4.0 s apart, now 2.0 s.");
   expect(walkEffect([walk("A", 6), walk("B", 6), walk("A", 6, "after"), walk("B", 7, "after")])).toBeNull(); // equal now
+});
+
+const partial = (spawn: "A" | "B", timeS: number) => ({ ...walk(spawn, timeS, "after"), clears: false });
+
+test("a card that narrows the gap without clearing rule 11 says which walk got shorter and how far apart they still are", () => {
+  const lanes = [walk("A", 5.9), walk("B", 7.6), partial("A", 5.9), partial("B", 6.8)];
+  expect(walkEffect(lanes)).toBe("B's walk is 0.8 s shorter; the walks are still 0.9 s apart.");
+  const aLonger = [walk("A", 4), walk("B", 7), partial("A", 5), partial("B", 7)];
+  expect(walkEffect(aLonger)).toBe("A's walk is 1.0 s longer; the walks are still 2.0 s apart.");
+  const both = [walk("A", 4), walk("B", 8), partial("A", 5), partial("B", 7.5)];
+  expect(walkEffect(both)).toBe("A's walk is 1.0 s longer and B's is 0.5 s shorter; the walks are still 2.5 s apart.");
+});
+
+test("a card that moves rule 11's number says what changed in seconds and gives the number before and after", () => {
+  const pct = (lane: Lane, gapPct: number): Lane => ({ ...lane, gapPct, limitPct: 10 });
+  const lanes = [
+    pct(walk("A", 2.4), 61.3),
+    pct(walk("B", 6.2), 61.3),
+    pct({ ...walk("A", 2.9, "after"), clears: false }, 56.5),
+    pct({ ...walk("B", 6.7, "after"), clears: false }, 56.5),
+  ];
+  expect(walkEffect(lanes)).toBe(
+    "A's walk is 0.5 s longer and B's is 0.5 s longer; the walks now differ by 56.5% of the slower one (was 61.3%, limit 10.0%).",
+  );
+  const narrower = [pct(walk("A", 5.9), 22.4), pct(walk("B", 7.6), 22.4), pct(partial("A", 5.9), 11.8), pct(partial("B", 6.8), 11.8)];
+  expect(walkEffect(narrower)).toBe("B's walk is 0.8 s shorter; the walks now differ by 11.8% of the slower one (was 22.4%, limit 10.0%).");
+});
+
+test("a walk's rule 11 number survives the question", () => {
+  const sent = [{ rule: 11, kind: "walk", points: [[0, 0], [10, 0]], options: ["o"], spawn: "B", length_m: 40, time_s: 8, phase: "now", gap_pct: 61.3, limit_pct: 10 }];
+  expect(cardLanes({ id: "o", fixes: [] }, sent, null)[0]).toMatchObject({ gapPct: 61.3, limitPct: 10 });
+});
+
+test("a card that widens the gap says so with both gaps", () => {
+  const lanes = [walk("A", 5), walk("B", 7), partial("A", 4), partial("B", 7)];
+  expect(walkEffect(lanes)).toBe("A's walk is 1.0 s shorter; the walks are now 3.0 s apart (were 2.0 s).");
+});
+
+test("a card that leaves the gap where it was has no effect line, and one that clears keeps the old wording", () => {
+  expect(walkEffect([walk("A", 5), walk("B", 7), partial("A", 5.2), partial("B", 7.2)])).toBeNull();
+  const clears = { ...walk("B", 6.4, "after"), clears: true };
+  expect(walkEffect([walk("A", 6.2), walk("B", 8.1), walk("A", 6.2, "after"), clears])).toBe(
+    "B now reaches X about as fast as A: the walks were 1.9 s apart, now 0.2 s.",
+  );
+});
+
+test("a card that only moves the walks says the lines are walks it changes, not evens out", () => {
+  const lanes = [walk("A", 5.9), walk("B", 7.6), partial("A", 5.9), partial("B", 6.8)];
+  expect(laneCaptions(lanes, "before")).toEqual(["The dotted lines are the walks to X this fix changes."]);
+  expect(laneCaptions(lanes, "after")).toEqual(["The dotted lines are the walks to X after this fix."]);
+});
+
+test("a walk's clears flag survives the question", () => {
+  const sent = [{ rule: 11, kind: "walk", points: [[0, 0], [10, 0]], options: ["o"], spawn: "B", length_m: 40, time_s: 8, phase: "after", clears: false }];
+  expect(cardLanes({ id: "o", fixes: [] }, sent, null)[0]).toMatchObject({ phase: "after", clears: false });
 });
 
 const side = (rate: number | null) => ({ a_win_rate: rate, a_win_ci95: null });

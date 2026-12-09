@@ -114,9 +114,82 @@ def test_each_walk_says_its_spawn_metres_and_seconds_and_the_card_gets_its_own_w
     assert abs(later[0]["time_s"] - later[1]["time_s"]) < abs(t_a - t_b)  # the walks even out
 
 
-def test_a_card_that_does_not_clear_rule_11_gets_no_walks():
+def test_a_card_that_leaves_the_gap_alone_gets_no_walks():
     now = make([SHELF], x=(10.0, 25.0))
     assert not [w for w in lanes(now, checked(now), [card("same", now)]) if w["rule"] == 11]
+
+
+def walks_of(found: list[dict[str, Any]], option_id: str, phase: str) -> list[dict[str, Any]]:
+    return [
+        w for w in found if w["rule"] == 11 and w["phase"] == phase and option_id in w["options"]
+    ]
+
+
+def test_a_card_that_narrows_the_gap_without_clearing_rule_11_gets_its_walks_both_ways():
+    now = make([SHELF], x=(10.0, 25.0))  # the walks are 3.8 s apart
+    closer = make([SHELF], x=(16.0, 25.0))  # 1.6 s apart: better, still failing
+    assert 11 in failing(closer)
+    found = lanes(now, checked(now), [card("closer", closer)])
+    here, later = walks_of(found, "closer", "now"), walks_of(found, "closer", "after")
+    assert [w["spawn"] for w in here] == ["A", "B"] and [w["spawn"] for w in later] == ["A", "B"]
+    assert [w["time_s"] for w in later] == [3.4, 5.0] and not any(w["clears"] for w in later)
+    assert math.dist(later[0]["points"][-1], (16.0, 25.0)) < 0.5
+
+
+def test_a_card_that_widens_the_gap_gets_its_walks_too():
+    now = make([SHELF], x=(10.0, 25.0))
+    wider = make([SHELF], x=(5.0, 25.0))
+    found = lanes(now, checked(now), [card("wider", wider)])
+    here, later = walks_of(found, "wider", "now"), walks_of(found, "wider", "after")
+    assert len(here) == 2 and len(later) == 2 and not any(w["clears"] for w in later)
+    assert abs(later[0]["time_s"] - later[1]["time_s"]) > abs(here[0]["time_s"] - here[1]["time_s"])
+
+
+def test_a_clearing_card_says_so_and_a_card_that_leaves_the_gap_alone_gets_no_walks():
+    now = make([SHELF], x=(10.0, 25.0))
+    cards = [card("clears", make([SHELF], x=(20.0, 25.0))), card("same", now)]
+    found = lanes(now, checked(now), cards)
+    assert all(w["clears"] for w in walks_of(found, "clears", "after"))
+    assert not walks_of(found, "same", "now") + walks_of(found, "same", "after")
+
+
+def gap(layout: dict[str, Any]) -> float:
+    return next(r["value"] for r in checked(layout)["rules"] if r["id"] == 11)
+
+
+def test_rule_11s_percentage_must_move_half_a_point_for_the_walks_to_show():
+    now = make([SHELF], x=(18.0, 24.0))  # rule 11 reads 17.3%
+    below = make([SHELF], x=(18.0, 23.0))  # both walks 0.1 s shorter, 17.7%: 0.4 points
+    at = make([SHELF], x=(18.0, 22.5))  # 17.8%: 0.5 points
+    assert (gap(now), gap(below), gap(at)) == (17.3, 17.7, 17.8)
+    found = lanes(now, checked(now), [card("below", below), card("at", at)])
+    assert not walks_of(found, "below", "now") + walks_of(found, "below", "after")
+    assert len(walks_of(found, "at", "now")) == len(walks_of(found, "at", "after")) == 2
+
+
+def test_both_walks_changing_while_the_percentage_stays_put_gets_no_walks():
+    now = make([SHELF], x=(18.0, 25.0))
+    other = make([SHELF], x=(18.0, 25.5))  # 3.8, 4.6 s now and 3.9, 4.7 s after: 17.2% to 17.1%
+    assert gap(now) == 17.2 and gap(other) == 17.1
+    assert not [w for w in lanes(now, checked(now), [card("other", other)]) if w["rule"] == 11]
+
+
+def test_a_card_moves_the_timing_by_the_rules_own_percentage_not_by_the_seconds_shown():
+    now = make([SHELF], x=(10.0, 25.0))  # walks 2.4 s and 6.2 s: 61.3%
+    after = make([SHELF], x=(9.0, 28.0))  # walks 2.9 s and 6.7 s: 56.5%
+    found = lanes(now, checked(now), [card("moves", after)])
+    here, later = walks_of(found, "moves", "now"), walks_of(found, "moves", "after")
+    assert [w["gap_pct"] for w in here] == [61.3, 61.3]
+    assert [w["gap_pct"] for w in later] == [56.5, 56.5] and not any(w["clears"] for w in later)
+    assert {w["limit_pct"] for w in here + later} == {10.0}
+
+
+def test_a_card_that_flips_the_nearer_spawn_within_half_a_point_gets_its_walks():
+    now = make([SHELF], x=(10.0, 25.0))  # A is nearer, 61.3%
+    mirrored = make([SHELF], x=(30.6, 25.0))  # B is nearer, 61.6%
+    assert (gap(now), gap(mirrored)) == (61.3, 61.6)
+    found = lanes(now, checked(now), [card("flip", mirrored)])
+    assert len(walks_of(found, "flip", "now")) == len(walks_of(found, "flip", "after")) == 2
 
 
 def test_the_walks_after_go_only_to_the_card_that_clears_rule_11():
@@ -183,7 +256,15 @@ def test_the_fix_round_question_carries_the_lines_and_today(option):
     ask = fix_round_ask(1, with_lines(found, make(), checked(make()), PLAYTEST))
     line = [[5.0, 15.0], [35.0, 15.0]]
     sight = {"rule": 2, "kind": "sight", "points": line, "options": ["option_1"]}
-    walk_facts = {"spawn": None, "length_m": None, "time_s": None, "phase": None}  # a walk's only
+    walk_facts = {
+        "spawn": None,
+        "length_m": None,
+        "time_s": None,
+        "phase": None,
+        "clears": None,
+        "gap_pct": None,
+        "limit_pct": None,
+    }  # a walk's only
     assert {**sight, **walk_facts} in ask["lanes"]
     assert ask["today"]["spawn_a_win_rate"] == 0.69 and ask["today"]["kills_near_x"] == 0.31
 

@@ -85,7 +85,8 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
   const camera = new PerspectiveCamera(FOV_DEG, 1, 0.1, 2000);
   const hemi = new HemisphereLight();
   const sun = new DirectionalLight();
-  scene.add(hemi, sun);
+  // In the scene the target's matrix updates, so the sun aims at the map centre, not the origin.
+  scene.add(hemi, sun, sun.target);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
   controls.enableZoom = false;
@@ -204,7 +205,7 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
 
   function clear() {
     scene.background = null;
-    for (const child of [...scene.children]) if (child !== hemi && child !== sun) scene.remove(child);
+    for (const child of [...scene.children]) if (child !== hemi && child !== sun && child !== sun.target) scene.remove(child);
     if (ink) disposeModel(ink);
     ink = null;
   }

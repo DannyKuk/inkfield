@@ -220,7 +220,7 @@ const means=(id,x)=>{
   if(!x||!x.length)return hide(id);
   const seen=new Set();
   put(id,`<b>What it means</b>`+x.map(n=>{
-    const more=n.more.filter(m=>!seen.has(m.href)&&seen.add(m.href)).map(m=>`<a href="${esc(m.href)}">${esc(m.text)}</a>`).join(', ');
+    const more=n.more.filter(m=>!seen.has(m.href)&&seen.add(m.href)).map(m=>`<a href="${esc(m.href)}" target="_blank" rel="noopener">${esc(m.text)}</a>`).join(', ');
     return (x.length>1?`<b class="sub">${esc(n.label)}</b>`:'')+`<ul>${n.bullets.map(t=>`<li>${code(t)}</li>`).join('')}</ul>`+(more?`<p class="more">More: ${more}</p>`:'');
   }).join(''));
 };

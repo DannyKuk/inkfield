@@ -937,8 +937,11 @@ test("on a short window a lone card puts the map beside the text; several cards 
     <FixRoundCards question={{ ...round1, options: [round1.options[0]] }} sending={false} failed={false} onAnswer={vi.fn()} />,
   );
   expect(content(0)).toHaveClass("md:short:grid", "md:short:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]");
+  expect(cards()[0].closest(".items-stretch")!).toHaveClass("md:short:grid-cols-[minmax(0,60rem)]");
+  expect(cards()[0].querySelector("svg")).toHaveClass("short:max-h-[calc(50dvh-4rem)]", "short:w-auto", "short:max-w-full");
   unmount();
   show(round1);
+  expect(cards()[0].closest(".items-stretch")!).not.toHaveClass("md:short:grid-cols-[minmax(0,60rem)]");
   expect(content(0)).not.toHaveClass("md:short:grid");
   expect(content(1)).not.toHaveClass("md:short:grid");
 });

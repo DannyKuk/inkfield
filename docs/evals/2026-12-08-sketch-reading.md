@@ -25,7 +25,7 @@ Run `sketch-reading-2026-12-08-092512`: how well the reader finds walls, covers 
 
 ## Per sketch
 
-The arms differ on two sketches. On courtyard-whiteboard code scores wall 0.99 and code + Jev 0.93: cutouts 0 and 1 have fallback walls, Jev names them "other", and the check turns them back into walls (15 walls against the reading's 12), which adds two extra top walls at about (56.6, 3.1) and (31.6, 3.6) that the app would show (follow-up #797). rooms-digital goes the other way (code 0.95 wall / 0.89 cover, code + Jev 1.00 / 1.00): the code arm keeps the B as a cover.
+The arms differ on two sketches. On courtyard-whiteboard code scores wall 0.99 and code + Jev 0.93: cutouts 0 and 1 have fallback walls, Jev names them "other", and the check turns them back into walls (15 walls against the reading's 12), which adds two extra top walls at about (56.6, 3.1) and (31.6, 3.6) that the app would show (follow-up #797). Cause (#797): cutouts 0 and 1 are the lower edge of the whiteboard's frame, read as drawing because no sheet is found on this photo and joined into lines by the dashed-line joiner, so they are not in the key; the third, cutout 13, is a real wall stub after a gap ([sketch reading](../decisions/sketch-reading.md#other-blobs-give-back-their-walls-797-2026-12-09-fix-parked-until-after-the-hand-in)). rooms-digital goes the other way (code 0.95 wall / 0.89 cover, code + Jev 1.00 / 1.00): the code arm keeps the B as a cover.
 
 | Sketch | Arm | Wall F1 | Cover F1 | Markers | Note |
 |---|---|---|---|---|---|

@@ -46,5 +46,7 @@ test("only the link of the current page is marked active", () => {
   render(<SiteHeader />);
   expect(screen.getByRole("link", { name: "Usage" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("link", { name: "Evals" }).getAttribute("aria-current")).toBeNull();
+  expect(screen.getByRole("link", { name: "Usage" }).className).toContain("bg-primary");
+  expect(screen.getByRole("link", { name: "Evals" }).className).not.toContain("bg-primary");
   pathname.value = "/";
 });

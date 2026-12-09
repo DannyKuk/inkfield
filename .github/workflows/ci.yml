@@ -29,9 +29,16 @@ jobs:
           ./gitleaks git --config .gitleaks.toml --no-banner --redact=100 --report-format json --report-path gl.json \
             || { python3 -c 'import json; [print("%s: %s:%s" % (f["RuleID"], f["File"], f["StartLine"])) for f in json.load(open("gl.json"))]'; exit 1; }
 
+  # One 4-core runner needs about 22 min for the suite, so four jobs each run every 4th test
+  # (TEST_SHARD, tests/conftest.py); lint and the serial tests run in the first.
   backend:
+    name: backend ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -42,12 +49,60 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
-      - run: uv run ruff format --check .
-      - run: uv run ruff check .
-      - run: uv run pytest -n auto --dist worksteal -m "not serial" -v -rfE --durations=100 --durations-min=1
-      # The bots' time-budget tests need a quiet machine; they run locally at push.
-      - run: uv run pytest -m "serial and not budget" -v -rfE --durations=30
-        if: ${{ !cancelled() }}
+      - name: gitleaks on PATH (the secret-scan eval's tests run it)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - if: matrix.shard == 1
+        run: uv run ruff format --check . && uv run ruff check .
+      - run: uv run pytest -n auto --dist worksteal -m "not serial" -rfE --durations=25
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
+      # The bots' time-budget tests and the band map's 20 s check (35 s on the runner, 16 s on a
+      # Mac) need a quiet, fast machine; they run locally at push.
+      - if: ${{ matrix.shard == 1 && !cancelled() }}
+        run: >-
+          uv run pytest -m "serial and not budget" -rfE
+          --deselect "tests/test_check_bounds.py::test_a_layout_at_the_caps_checks_in_seconds[band]"
+      - name: pixel diagnostic (temporary)
+        if: ${{ matrix.shard == 1 && !cancelled() }}
+        run: |
+          PYTHONPATH=. uv run python - <<'PY'
+          import hashlib
+          import io
+          import platform
+          from pathlib import Path
+
+          import numpy as np
+          from PIL import Image, features
+
+          from app.llm.decision import Picture
+          from app.reader import load_image, read_sketch
+          from app.reader.markers import _picture
+
+
+          def h(b):
+              return hashlib.sha256(b).hexdigest()[:12]
+
+
+          def px(png):
+              return h(np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).tobytes())
+
+
+          print("zlib", features.version("zlib"), "arch", platform.machine())
+          for p in sorted(Path("tests/fixtures/jev/cutouts").glob("*.png"))[:3]:
+              pic = Picture.from_bytes(p.read_bytes())
+              print("cutout", p.name, "png", h(pic.png), "pixels", px(pic.png))
+          root = Path("..") / "docs" / "samples"
+          for name in ("paper-sketch", "digital-sketch"):
+              reading = read_sketch(load_image(root / f"{name}.png"))
+              print(name, "cutouts", len(reading.cutouts))
+              for i, c in enumerate(reading.cutouts[:4]):
+                  pic = _picture(c.image)
+                  raw = h(np.ascontiguousarray(c.image).tobytes())
+                  print(" ", i, "raw", raw, "png", h(pic.png), "pixels", px(pic.png))
+          PY
 
   frontend:
     runs-on: ubuntu-latest

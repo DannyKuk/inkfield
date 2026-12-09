@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, Maximize, Minimize } from "lucide-react";
+import { Download, Maximize, Minimize, Play, X } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Object3D } from "three";
+import { SceneBots } from "@/components/scene-bots";
 import ThreeScene, { type ViewMode } from "@/components/three-scene";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -144,6 +145,7 @@ export default function ThreeViewer({
   onPickRule,
   notice = null,
   interrupt,
+  watchVersion = null,
 }: {
   runId: string;
   /** The themed scenes; null until the scene stage has built them for this layout. */
@@ -164,6 +166,8 @@ export default function ThreeViewer({
   notice?: ReactNode;
   /** Leaves fullscreen whenever it changes, so a question that opens can be seen. */
   interrupt?: unknown;
+  /** The map version the bots' recorded rounds can be watched on, or null when there are none for the map on screen. */
+  watchVersion?: number | null;
 }) {
   const [look, setLook] = useState(INK);
   const [before, setBefore] = useState<string | null>(null); // stays on screen while the next look loads
@@ -172,6 +176,10 @@ export default function ThreeViewer({
   const [showZones, setShowZones] = useState(true);
   const [showSketch, setShowSketch] = useSketchPref(runId);
   const [showNotes, setShowNotes] = useState(true);
+  const [watching, setWatching] = useState(false);
+  const [figures, setFigures] = useState<Object3D | null>(null);
+  const [zonesBefore, setZonesBefore] = useState(true);
+  if (watching && watchVersion === null) setWatching(false);
   const { lit, setLit } = useRuleLight();
   const [loaded, setLoaded] = useState<Record<string, Object3D>>({});
   const [progress, setProgress] = useState<number | null>(null);
@@ -342,6 +350,13 @@ export default function ThreeViewer({
     }
   }
 
+  // The kill zones' tint hides the bots and their shots, so it is off while they play and back as it was after.
+  function toggleWatching() {
+    if (!watching) setZonesBefore(showZones);
+    setShowZones(watching ? zonesBefore : false);
+    setWatching(!watching);
+  }
+
   function chooseMode(next: ViewMode) {
     if (document.pointerLockElement) document.exitPointerLock();
     setLocked(false);
@@ -370,6 +385,8 @@ export default function ThreeViewer({
             notesShown={listMayShow}
             sky={sky}
             theme={onScreen === INK ? null : onScreen}
+            figures={watching ? figures : null}
+            live={watching && !!figures}
             mode={mode}
             onLockChange={setLocked}
             lockRef={lockRef}
@@ -395,15 +412,21 @@ export default function ThreeViewer({
         <button
           type="button"
           onClick={() => lockRef.current?.()}
-          className="absolute inset-0 flex items-end justify-center bg-foreground/10 p-4 text-center"
+          className={cn("absolute inset-0 flex items-end justify-center bg-foreground/10 p-4 text-center", watching && "pb-32")}
         >
           <span className={cn(CHIP, "px-3 py-2 text-sm")}>{WALK_HINT}</span>
         </button>
       )}
       {model && !(mode === "walk" && !locked) && (
-        <p className={cn(CHIP, "pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-2 py-1 text-center text-xs")}>
+        <p className={cn(CHIP, "pointer-events-none absolute left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-2 py-1 text-center text-xs", watching ? "bottom-32" : "bottom-3")}>
           {HINTS[mode]}
         </p>
+      )}
+      {/* Above the walk overlay, so the round can be paused or moved on before walking in. */}
+      {model && watching && watchVersion !== null && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center">
+          <SceneBots runId={runId} layoutVersion={watchVersion} onFigures={setFigures} />
+        </div>
       )}
 
       {/* The controls float over the model; only the controls themselves take clicks, so the boxes around them are none and their children auto. */}
@@ -451,6 +474,12 @@ export default function ThreeViewer({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        )}
+        {watchVersion !== null && (
+          <Button size="sm" variant={watching ? "outline" : "default"} className="shadow-sheet-sm" onClick={toggleWatching}>
+            {watching ? <X data-icon="inline-start" /> : <Play data-icon="inline-start" />}
+            {watching ? "Stop watching" : "Watch the bots play"}
+          </Button>
         )}
         </div>
         <div className="pointer-events-none ml-auto flex flex-wrap items-center justify-end gap-2 wide:col-start-3 [&>*]:pointer-events-auto">

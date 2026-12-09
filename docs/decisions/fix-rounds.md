@@ -74,6 +74,7 @@ Added while building validation (2026-11-27), not yet confirmed by the user: how
 - **Names** in a reason are those of the layout the fix was made on: a piece is named by the wall it came from ("changed wall 9"), a new wall or cover by its place ("the new wall (44.3, 31)–(44.3, 34)", "the new cover at (44.3, 32.6)").
 - **Walk to X** is required after the change, whatever before.
 - **Snap** (#505): a proposal refused at step 4 or 5 may still be played at the nearest valid spot, within 3 m ([below](#a-refused-spot-snaps-to-the-nearest-valid-one-505)). Validation itself is unchanged.
+- **Shapes against shapes** (#888, proposed, not yet confirmed): nothing checks today whether a new wall or cover runs into a cover, in any round. The proposed rule lets them touch, overlapping by up to 0.3 m. A wall end inside a cover is trimmed back to the cover's edge; any other overlap is refused ([rule](fix-overlap.md)).
 
 #### On the map
 

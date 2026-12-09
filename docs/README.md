@@ -113,6 +113,8 @@ One line per decision page: what was decided, and why in a few words. The pages 
 | [fix-card-lines](decisions/fix-card-lines.md) | A card draws the sight line or walk of each rule it clears | you see what the fix changes |
 | [fix-card-dedupe](decisions/fix-card-dedupe.md) | A card that is a cheaper card plus a costlier change is dropped | it adds cost and nothing you can rely on |
 | [fix-wall-cuts](decisions/fix-wall-cuts.md) | A wall cut never leaves a short piece standing alone | a 0.5 m stub came out of a live run |
+| [fix-overlap](decisions/fix-overlap.md) | A new wall or cover may touch a cover but not run into it; a wall through a cover is cut there | a wall inside a box looked wrong in 3D and no check caught it |
+| [suggestion-round](decisions/suggestion-round.md) | Once the goal is met, up to two optional extra rounds aim at rule 8; you say Yes or No | an open suggestion may be worth a try, and you decide |
 | [fix-gap-cover](decisions/fix-gap-cover.md) | Round 3 may fill a narrow gap with cover | a live run failed one 1.7 m gap and no safe change was found |
 | [fix-memory](decisions/fix-memory.md) | Approved fixes are stored; up to 3 from other runs go into the next prompt | code decides what is similar; the embedding only breaks ties |
 
@@ -123,7 +125,8 @@ One line per decision page: what was decided, and why in a few words. The pages 
 | [scene](decisions/scene.md) | Pure-Python generators, themes as data; the ink model is drawn in the browser | testable without Blender; the 3D view is there as soon as Read finishes |
 | [scene-dressing](decisions/scene-dressing.md) | Props stand only where nobody walks, sees through or takes cover; code decides, the model proposes | scenery must never change what rules and bots measure |
 | [blender-runner](decisions/blender-runner.md) | Blender runs as a headless subprocess with a timeout | no shell, typed errors, and a stuck Blender is killed, not left running |
-| [showcase](decisions/showcase.md) | A product video and a static build that replays saved runs; the live app runs locally | a hosted live app would spend model money on every visitor |
+| [landing](decisions/landing.md) | A static page with the film and a replay of saved runs; the live app runs locally | a hosted live app would spend model money on every visitor |
+| [showcase](decisions/showcase.md) | The earlier plan for that page: a video and a static build that replays saved runs (replaced by the landing page) | same reason |
 
 ### App and UI
 
@@ -166,5 +169,5 @@ Uploads (above) is the other safety decision: metadata is stripped before anythi
 | Page | Decided | Why |
 |---|---|---|
 | [docker](decisions/docker.md) | `docker compose up` runs the backend with headless Blender and the frontend, in replay mode | nothing to install but Docker, and no paid call by accident |
-| [ci](decisions/ci.md) | CI is paused; the same checks run locally on every commit and push | the repo is private and Actions minutes are limited |
+| [ci](decisions/ci.md) | CI runs on every push and pull request (secret scan, four backend jobs, frontend, landing); the same checks also run locally on every commit and push | the repo is public, so Actions minutes are free; a red CI does not block merging |
 | [tests](decisions/tests.md) | Parallel tests with work stealing, and the pre-push secret scan reads only the pushed commits | the parallel pass is about 1.2 times faster and the scan about 90 times, with no test removed |

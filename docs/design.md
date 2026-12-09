@@ -57,7 +57,7 @@ flowchart TB
 - **Blender** is installed locally (documented in [setup](setup.md)); a Docker image is a "could" (#30).
 - **Prompts** are Markdown files in `prompts/`, never strings in code ([decision](decisions/prompts.md)).
 - **Providers** are config, not code: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription), LM Studio.
-- **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the showcase use recordings; nothing there calls a model.
+- **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the landing page replay use recordings; nothing there calls a model.
 
 ## 4. Agent design
 
@@ -147,4 +147,4 @@ Sketch reading (accuracy vs hand-checked and generated sketches) · letters + co
 
 ## 10. Showcase
 
-A product video plus a small static sandbox (in the style of molecula.dkwebsite.de): preset sketches, step through recorded stages, walk the real 3D map, switch themes, drag spawns/X with live rule checks. Recorded parts are labelled as recorded; the live app runs locally.
+A product video plus a static landing page ([landing](decisions/landing.md)): the film, a replay of saved runs in 3D and the eval numbers. Recorded parts are labelled as recorded; the live app runs locally.

@@ -12,7 +12,6 @@
 <p align="center"><a href="https://inkfield.dkwebsite.de">inkfield.dkwebsite.de</a>: watch a saved run in 3D</p>
 
 <p align="center">
-  <!-- CI badge left out: CI is paused until #88 -->
   <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="backend/pyproject.toml"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white"></a>
   <a href="backend/app/main.py"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white"></a>

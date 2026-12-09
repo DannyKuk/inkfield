@@ -13,7 +13,7 @@ What it does
 Inkfield is for people who are not level designers and want to try a map idea. You take a photo of a sketch or draw in the browser. Code reads the walls, cover and the A, B and X markers and checks 12 map rules: spawns far apart, no spawn camping, passages wide enough and more. Then two bot teams play 4,000 rounds each way. If the map is unfair, an agent proposes the smallest change that helps, starting with spawns and changing walls last. You see one to three options with numbers and approve one or skip. Nothing on your drawing changes without your OK. At the end Blender builds a themed scene (Industrial or Desert) that you walk through in the browser and export as .glb.
 
 [Image: project-post-fix-card.png]
-A real recorded run: round 2 proposes moving the objective. A wins 52.9% over both arrangements instead of 64.2%, and nothing changes until you approve.
+A fix card in the app: round 2 proposes moving the objective. A wins 52.6% over both arrangements instead of 64.1%, both arrangements land in the fair band, and nothing on your map changes until you approve or skip.
 
 How the AI works
 
@@ -53,7 +53,7 @@ Try it
 Watch a saved run in 3D and make the call yourself: https://inkfield.dkwebsite.de
 
 [Image: project-post-scene.png]
-The same run after the approved fixes: Blender built it in the Industrial theme, and A wins 50.5% over both arrangements.
+The whiteboard map at the end of a run in the app: round 1 skipped, two fixes approved, built in the Industrial theme. Bots say fair: team A wins 50.6%, 50.8% with sides swapped.
 Code (MIT): https://github.com/DannyKuk/inkfield
 
 ---

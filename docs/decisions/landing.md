@@ -93,7 +93,7 @@ The replay panel plays the whiteboard photo's saved run from static files in `la
 
 Decided in #852. The "One saved run. You make the call." section plays the whiteboard run from `public/replay/` in real 3D. The visitor's only click is the round 2 card.
 
-**Steps** (one per saved step; the reader's question is told in the Read step):
+**Steps** (one per saved step; the reader's question is told in the Read step, with its text, the letters it asked about and the answer):
 
 | Shared | then Approve | then Skip |
 |---|---|---|

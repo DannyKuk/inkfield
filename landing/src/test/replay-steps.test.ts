@@ -97,6 +97,14 @@ describe("replay steps", () => {
     expect(playtest.lines).toContain("Bots: leans A, 64.2%. Each side should win 45-55% of the bots' decided rounds.");
     expect(playtest.watch).toBe("bot-round.json");
   });
+
+  it("tells the reader's question in the Read step with the letters it asked about, from the data", () => {
+    const read = beatsFor(replay, null).find((b) => b.id === "read")!;
+    expect(read.lines).toContain("Unsure about the letters A, B and X, it asked: “Does a wall touch any of these letters?” The answer: “Just the letter”.");
+    const steps = replay.steps.map((s) => (s.kind === "read_question" ? { ...s, letters: ["Q", "Z"] } : s));
+    const other = beatsFor({ ...replay, steps }, null).find((b) => b.id === "read")!;
+    expect(other.lines.at(-1)).toMatch(/^Unsure about the letters Q and Z, it asked/);
+  });
 });
 
 describe("replay player", () => {

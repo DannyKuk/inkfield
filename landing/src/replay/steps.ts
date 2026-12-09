@@ -52,6 +52,7 @@ function dwell(beat: Omit<Beat, "ms">): number {
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 function needWork(rules: RuleRow[], bots: RuleRow, count: number): string {
   if (!count) return "Every rule passes.";
@@ -96,7 +97,10 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null): Beat[] {
         map = step.map;
         const question = steps.find((s) => s.kind === "read_question");
         const lines = ["Code read the walls, cover, spawns A and B and the objective X into this ink model."];
-        if (question?.kind === "read_question") lines.push(`Unsure about one mark, it asked: “${question.text}” The answer: “${question.answer}”.`);
+        if (question?.kind === "read_question") {
+          const about = question.letters.length ? `the ${question.letters.length === 1 ? "letter" : "letters"} ${listed(question.letters)}` : "one mark";
+          lines.push(`Unsure about ${about}, it asked: “${question.text}” The answer: “${question.answer}”.`);
+        }
         push({ id: "read", kind: step.kind, stage: 0, view: { kind: "ink", map }, eyebrow: "Read", headline: "Walls, cover, spawns A and B, objective X", lines });
         break;
       }

@@ -391,7 +391,9 @@ def test_a_playtest_over_its_time_fails_the_run_with_a_plain_message(
 def test_unreadable_output_is_a_short_error_and_the_stderr_tail_is_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, script: str
 ) -> None:
-    code = f"import sys; sys.stdin.read(); sys.stderr.write('detail-in-stderr'); {script}"
+    # flushed first: killed right after its unreadable line, the child may not flush at exit
+    stderr = "print('detail-in-stderr', file=sys.stderr, flush=True)"
+    code = f"import sys; sys.stdin.read(); {stderr}; {script}"
     monkeypatch.setattr(playtest_stage, "WORKER_ARGS", ("-c", code))
     with caplog.at_level("WARNING", logger="app.agent.playtest_stage"):
         with pytest.raises(playtest_stage.PlaytestError, match="unreadable result$"):

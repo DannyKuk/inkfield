@@ -16,17 +16,19 @@
     <a class="skip" href="#main">Skip to the content</a>
 
     <header class="site-header">
-      <a class="brand" href="#top">
-        <img class="logo-light" src="/logo-light.svg" alt="" width="30" height="30" />
-        <img class="logo-dark" src="/logo-dark.svg" alt="" width="30" height="30" />
-        <span>Inkfield</span>
-      </a>
-      <nav aria-label="Page">
-        <a href="#how">How it works</a>
-        <a href="#never">What it never does</a>
-        <a href="#evals">Evals</a>
-        <a class="btn btn-small" href="{{repo}}">GitHub</a>
-      </nav>
+      <div class="header-row">
+        <a class="brand" href="./">
+          <img class="logo-light" src="/logo-light.svg" alt="" width="30" height="30" />
+          <img class="logo-dark" src="/logo-dark.svg" alt="" width="30" height="30" />
+          <span>Inkfield</span>
+        </a>
+        <nav aria-label="Page">
+          <a href="#how">How it works</a>
+          <a href="#never">What it never does</a>
+          <a href="#evals">Evals</a>
+        </nav>
+        <a class="btn btn-small" href="{{repo}}" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </header>
 
     <main id="main">
@@ -40,7 +42,7 @@
           </p>
           <p class="actions">
             <a class="btn btn-primary" href="#replay">Watch a saved run</a>
-            <a class="btn" href="{{repo}}">Read the code on GitHub</a>
+            <a class="btn" href="{{repo}}" target="_blank" rel="noopener">Read the code on GitHub</a>
           </p>
         </div>
         <figure class="hero-figure">
@@ -116,7 +118,7 @@
         <h2 id="evals-title">Measured, not promised</h2>
         <p class="muted section-sub">
           Each number links to its eval report. All of them are in the
-          <a href="{{overview}}">evals overview</a>.
+          <a href="{{overview}}" target="_blank" rel="noopener">evals overview</a>.
         </p>
         <ul class="eval-grid">
           {{evalCards}}
@@ -156,9 +158,9 @@
           Built by <a href="{{authorUrl}}">{{authorName}}</a>. Open source under the MIT licence.
         </p>
         <nav aria-label="Footer">
-          <a href="{{repo}}">GitHub</a>
-          <a href="{{docsShort}}">Inkfield in short</a>
-          <a href="{{setup}}">Set it up</a>
+          <a href="{{repo}}" target="_blank" rel="noopener">GitHub</a>
+          <a href="{{docsShort}}" target="_blank" rel="noopener">Inkfield in short</a>
+          <a href="{{setup}}" target="_blank" rel="noopener">Set it up</a>
           <a href="{{legalUrl}}">Legal notice</a>
           <a href="{{privacyUrl}}">Privacy</a>
         </nav>

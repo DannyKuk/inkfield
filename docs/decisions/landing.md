@@ -32,6 +32,8 @@ No analytics, no CDN, no embeds. The film is a local file, not a player from ano
 
 Footer, as on the Bleep page: "Built by" Danny Kukic (https://dkwebsite.de), Legal notice (https://dkwebsite.de/imprint) and Privacy (https://dkwebsite.de/privacy). All three are constants in `landing/src/config.ts`.
 
+Links to GitHub (repo, docs, eval reports) open in a new tab, so the page stays open; the author's site links open in the same tab. The header is sticky (#869): jump links land below it, and the logo scrolls to the top without a `#` in the address bar. On a phone it is one row for logo and GitHub, one for the page links.
+
 ## Not in this ticket
 
 The replay panel (#852, [below](#replay-panel)) and its recorded files (`landing/public/replay/`, #850), and the old demo mode (#851), came in their own tickets.

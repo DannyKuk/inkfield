@@ -9,7 +9,7 @@
 
 <p align="center"><b>Sketch a shooter map. Bots playtest it, an agent proposes fixes you approve, and you walk the result in 3D.</b></p>
 
-<p align="center">Landing page: coming soon</p>
+<p align="center"><a href="https://inkfield.dkwebsite.de">inkfield.dkwebsite.de</a>: watch a saved run in 3D</p>
 
 <p align="center">
   <!-- CI badge left out: CI is paused until #88 -->

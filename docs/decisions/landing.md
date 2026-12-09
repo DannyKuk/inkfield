@@ -140,3 +140,13 @@ Decided in #853. The Playtest step plays one recorded round on the ink model by 
 - *No WebGL:* nothing plays. The step keeps its usual reading time, and the line says at once who won and how.
 - *Text alternative:* the 3D view's label adds the round in words: bots per spawn and team, losses per side, and the outcome. The outcome is read out once, in the live line, when the round ends. Kills are not announced.
 - *Loading:* `bot-round.json` (23 kB) loads right after `whiteboard.json` while the three.js chunk downloads. If it fails, the step plays as before. The panel's own code is now a lazy chunk as well, so the first script is only the page and the loader.
+
+### Failing rules marked on the map
+
+Decided in #862. The model shows where each failing rule's problem is, as the app's 3D view does.
+
+- *Where:* at each step that lists failing rules on the ink model. That is the Check step (its rule list) and each re-test (its "N rules need work" line). Each step uses its own saved rows, so after a change the marks are the changed map's own: after Approve, round 2's re-test has rules 9 and 8 and round 3's re-test has rule 8. After Skip, round 3's re-test has rules 8 and 11. The bots' rule has no place, so it gets no mark. Other steps have no marks. The scene is the themed `.glb`, not the ink model, so it has none either.
+- *How,* the app's: a numbered dot per place (solid red ring for a must, dashed amber for a suggestion), placed by the app's rule. One point gets a dot on it. Two points get a dashed line between them with the dot on its middle; the line is the 2D map's, added here because rule 8's two points are a sightline. Three or more points get a dot each. Dots that would overlap are moved apart inside the map, by the room a dot takes in the app's view. The dots are page elements over the canvas, moved with the model every frame, as in the app. The lines draw over the walls, like the change marks.
+- *Key:* the Check list puts the same numbered dot before each rule's name. A re-test, which names its rules only in a sentence, gets a line "Marked on the model:" with the dots and names.
+- *Text alternative:* the 3D view's label names each marked rule, its kind and how many places it has. Without WebGL there are no dots, so neither the label nor the text mentions them.
+- *From the data only:* the places are the `location` points on the saved rule rows; nothing is worked out again on the page.

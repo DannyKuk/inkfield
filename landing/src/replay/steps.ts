@@ -1,5 +1,6 @@
 // The replay's steps as the panel shows them, built from the saved run; no rendering here.
 import type { BotRound, Card, Replay, RuleRow, Step, TeamA } from "./data.ts";
+import { planMarks, type Marks } from "./marks.ts";
 import { planRound, type RoundPlan } from "./round.ts";
 
 export type ChoiceId = "approve" | "skip";
@@ -34,7 +35,9 @@ export interface Beat {
   headline: string;
   lines: string[];
   /** Failing rules: the name and the check's own words. */
-  rules?: { name: string; kind: "must" | "suggest"; explanation: string }[];
+  rules?: { id: number; name: string; kind: "must" | "suggest"; explanation: string }[];
+  /** The failing rules' saved places, marked on this step's map. */
+  marks?: Marks;
   /** Bot numbers now, and before the change when the step follows one. */
   numbers?: { now: TeamA; before?: TeamA };
   card?: CardView;
@@ -78,6 +81,10 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null, rounds: Record
   let changedFrom: string | undefined;
   let numbers: TeamA | undefined;
   let round = 0;
+  const marksOn = (rows: RuleRow[], at: string) => {
+    const marks = planMarks(rows, replay.maps[at].size_m);
+    return marks.rules.length ? { marks } : {};
+  };
 
   for (const [i, step] of steps.entries()) {
     const note = i === replay.steps.length && choice === "skip" ? ["You skipped round 2: X stays where it was drawn."] : [];
@@ -117,7 +124,8 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null, rounds: Record
           eyebrow: "Check",
           headline: `${plural(step.need_work, "rule needs", "rules need")} work`,
           lines: ["Map rules in plain words, checked by code."],
-          rules: step.rules.filter((r) => !r.passed).map((r) => ({ name: r.name, kind: r.kind, explanation: r.explanation })),
+          rules: step.rules.filter((r) => !r.passed).map((r) => ({ id: r.id, name: r.name, kind: r.kind, explanation: r.explanation })),
+          ...marksOn(step.rules, map),
         });
         break;
       case "playtest": {
@@ -213,6 +221,7 @@ export function beatsFor(replay: Replay, choice: ChoiceId | null, rounds: Record
             needWork(step.rules, step.bots, step.need_work),
           ],
           numbers: { now: step.team_a, ...(numbers ? { before: numbers } : {}) },
+          ...marksOn([...step.rules, step.bots], step.map),
         });
         numbers = step.team_a;
         changedFrom = undefined;

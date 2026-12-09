@@ -583,6 +583,44 @@ h1 {
 .replay-small {
   font-size: 13px;
 }
+.replay-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.replay-marks .replay-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.replay-mark {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--must);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 10px/1 var(--font-mono);
+}
+.replay-mark[data-kind="suggest"] {
+  border-style: dashed;
+  border-color: var(--should);
+}
+.replay-mark[hidden] {
+  display: none;
+}
+.replay-rules .replay-mark,
+.replay-mark-key .replay-mark {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.replay-mark-key {
+  font-size: 14px;
+}
 .replay-round {
   display: flex;
   flex-direction: column;

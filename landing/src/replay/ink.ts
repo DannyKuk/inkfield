@@ -20,6 +20,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { Layout, Point } from "./data.ts";
 import { diffLayouts, type MarkerKey } from "./diff.ts";
+import type { Marks } from "./marks.ts";
 
 // Heights as the scene stage builds them, so the ink model and the themed scene line up.
 export const WALL_HEIGHT_M = 3.5;
@@ -50,6 +51,9 @@ export interface InkPalette {
   objective: string;
   /** The letter on a marker badge. */
   onMark: string;
+  /** A failing must rule's mark, and a failing suggestion's. */
+  must: string;
+  should: string;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -80,6 +84,8 @@ export function readPalette(el: HTMLElement): InkPalette {
     spawn_b: token("spawn-b", "#c2410c"),
     objective: token("objective", "#047857"),
     onMark: token("on-mark", "#ffffff"),
+    must: token("must", "#c2181d"),
+    should: token("should", "#c97006"),
   };
 }
 
@@ -278,6 +284,23 @@ export function buildChange(before: Layout, after: Layout, palette: InkPalette):
       material.depthWrite = false;
     }
   });
+  return group;
+}
+
+/** A two-point rule's dashed line on the floor, in its kind's colour; the numbered dots are page elements. */
+export function buildMarkLines(marks: Marks, palette: InkPalette): Group {
+  const group = new Group();
+  group.name = "rule_marks";
+  for (const kind of ["must", "suggest"] as const) {
+    const positions = marks.lines.filter((l) => l.kind === kind).flatMap((l) => [l.from[0], 0.1, l.from[1], l.to[0], 0.1, l.to[1]]);
+    if (!positions.length) continue;
+    const lines = fatLines(positions, kind === "must" ? palette.must : palette.should, 2.2, true);
+    lines.name = `rule_line_${kind}`;
+    // Over the walls, as the change marks are: a line that runs behind one still shows.
+    lines.material.depthTest = false;
+    lines.renderOrder = 3;
+    group.add(lines);
+  }
   return group;
 }
 

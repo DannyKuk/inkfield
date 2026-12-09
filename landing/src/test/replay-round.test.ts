@@ -41,6 +41,8 @@ const PALETTE: InkPalette = {
   spawn_b: "#c2410c",
   objective: "#047857",
   onMark: "#ffffff",
+  must: "#c2181d",
+  should: "#c97006",
 };
 
 /** A round with its times stretched to `seconds`. */
@@ -182,6 +184,7 @@ describe("the round in the panel", () => {
       turn: () => undefined,
       repaint: () => undefined,
       watch: (feed) => void fed.push(feed),
+      marks: () => undefined,
       dispose: () => undefined,
     };
     const root = document.createElement("div");

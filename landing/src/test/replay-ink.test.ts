@@ -22,6 +22,8 @@ const PALETTE: InkPalette = {
   spawn_b: "#c2410c",
   objective: "#047857",
   onMark: "#ffffff",
+  must: "#c2181d",
+  should: "#c97006",
 };
 
 const named = (model: Object3D, name: string) => {

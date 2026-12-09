@@ -3,6 +3,7 @@ import type { BotRound, Replay, TeamA } from "./data.ts";
 import { diffLayouts } from "./diff.ts";
 import { prefersReducedMotion, REDUCED_MOTION } from "./motion.ts";
 import { createPlayer, realClock, type Clock, type PlayerState } from "./player.ts";
+import { describeMarks, type Marks } from "./marks.ts";
 import { describeRound, duration, keyMomentAt, keyMoments, outcomeLine, progressLine, roundTime, setupLine, sideLabel, stepMsAt, type RoundPlan } from "./round.ts";
 import { STAGES, type Beat, type View } from "./steps.ts";
 import type { RoundFeed, SceneStatus, Viewer, ViewerOptions } from "./viewer.ts";
@@ -39,9 +40,10 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const LETTERS = { spawn_a: "spawn A", spawn_b: "spawn B", objective: "X" } as const;
 
 /** The 3D view's text alternative for a step. */
-export function describeView(view: View, maps: Replay["maps"], round?: BotRound): string {
+export function describeView(view: View, maps: Replay["maps"], on: { round?: BotRound; marks?: Marks } = {}): string {
   const text = describeMap(view, maps);
-  return round && view.kind === "ink" ? `${text} ${describeRound(round)}` : text;
+  if (view.kind !== "ink") return text;
+  return [text, on.marks ? describeMarks(on.marks) : "", on.round ? describeRound(on.round) : ""].filter(Boolean).join(" ");
 }
 
 function describeMap(view: View, maps: Replay["maps"]): string {
@@ -174,8 +176,23 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
   function renderText(state: PlayerState, beat: Beat) {
     const heading = h("h3", { tabindex: "-1" }, beat.headline);
     const parts: (Node | null)[] = [h("p", { class: "eyebrow" }, beat.eyebrow), heading, ...beat.lines.map((line) => h("p", {}, line))];
+    // The same numbered dot as on the model, only where the model shows it.
+    const marked = viewer && beat.view.kind === "ink" ? (beat.marks?.rules ?? []) : [];
+    const markOf = (id: number) => {
+      const rule = marked.find((r) => r.id === id);
+      return rule ? h("span", { class: "replay-mark", "data-kind": rule.kind, "aria-hidden": "true" }, String(id)) : null;
+    };
     if (beat.rules?.length) {
-      parts.push(h("ul", { class: "replay-rules" }, ...beat.rules.map((r) => h("li", { "data-kind": r.kind }, h("b", {}, r.name), h("span", {}, r.explanation)))));
+      parts.push(
+        h(
+          "ul",
+          { class: "replay-rules" },
+          ...beat.rules.map((r) => h("li", { "data-kind": r.kind }, h("b", {}, markOf(r.id), r.name), h("span", {}, r.explanation))),
+        ),
+      );
+    } else if (marked.length) {
+      // A step that names the failing rules in a sentence gets a key to the dots on the model.
+      parts.push(h("p", { class: "replay-mark-key" }, "Marked on the model: ", ...marked.flatMap((r, i) => [i ? ", " : "", h("span", {}, markOf(r.id), r.name)])));
     }
     roundLine = null;
     const round = beat.round?.round ?? (beat.watch ? rounds[beat.watch] : undefined);
@@ -287,11 +304,12 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     const showsPhoto = beat.view.kind === "photo";
     photo.hidden = !showsPhoto;
     canvasHost.hidden = showsPhoto;
-    picture.setAttribute("aria-label", describeView(beat.view, replay.maps, beat.round?.round));
+    picture.setAttribute("aria-label", describeView(beat.view, replay.maps, { round: beat.round?.round, marks: viewer ? beat.marks : undefined }));
     const v = beat.view;
     hint.textContent = v.kind === "photo" ? "The photo" : v.kind === "scene" ? `${cap(v.theme)} theme · drag to turn` : "Ink model · drag to turn";
     hint.hidden = !viewer && !showsPhoto;
     viewer?.show(beat.view);
+    viewer?.marks(beat.view.kind === "ink" ? (beat.marks ?? null) : null);
     sceneStatus();
     const waiting = !!beat.stop && !state.choice;
     pause.disabled = next.disabled = waiting || state.done;

@@ -12,7 +12,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | M1 Walking skeleton | 2 Dec | Photo → layout → rules → bots → Blender scene → 3D view in the app, end to end, no fix rounds yet |
 | M2 Fix rounds | 6 Dec | The staged agent with the user's approval, explanations, change cost |
 | M3 Editor and scene | 9 Dec | Editing in the app, export, themes polished |
-| M3b Design pass | 8 Dec | A real UI/UX design from a walkthrough of the app; the look the showcase and video use |
+| M3b Design pass | 8 Dec | A real UI/UX design from a walkthrough of the app; the look the showcase and video use (the showcase was replaced by the landing page) |
 | M3c Live-run follow-ups | 8 Dec | Findings from the second live run (#613) |
 | M4 Evals and safety | 11 Dec | Dated eval reports, safety tests, ethics write-up |
 | M5 Showcase and hand-in | 15 Dec | README short form, review cheat sheet, video, landing page online, presentation, hand-in on the last day |
@@ -54,7 +54,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | 23 | Eval: fix agent vs random fixes on planted-imbalance maps and real sketches: success, change cost, cost, time; Luna vs a stronger model (via the subscription, no extra cost) | Evals | L | must | 15 | M4 |
 | 24 | Eval and fixes: safety (planted instructions in sketches and text, metadata, key leaks) + ethics section | Evals | M | must | 7, 8, 15 | M4 |
 | 25 | Docs: README short form, review cheat sheet (rubric → code), architecture + agent section, long docs | Showcase and docs | M | must | 16 | M5 |
-| 26 | Showcase sandbox: preset sketches, recorded stages, 3D + themes, drag spawns/X with live checks, static export, hosting | Showcase and docs | L | should | 13, 17 | M5 |
+| 26 | Showcase sandbox: preset sketches, recorded stages, 3D + themes, drag spawns/X with live checks, static export, hosting (closed 2026-12-09, replaced by the landing page) | Showcase and docs | L | should | 13, 17 | M5 |
 | 27 | Product video (~2 min) | Showcase and docs | M | must | 16 | M5 |
 | 28 | Presentation (SCR, 10 min + Q&A) | Showcase and docs | M | must | 23 | M5 |
 | 29 | Memory of past fixes (ChromaDB): look up what fixed similar problems before proposing | Agent | M | could | 15 | M3 |

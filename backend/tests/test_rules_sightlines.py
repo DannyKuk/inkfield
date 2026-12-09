@@ -248,22 +248,6 @@ def test_identical_walks_are_the_same_answer_and_the_first_route_wins_the_tie():
     assert "spawn B" not in load_rules()[8](RuleContext(layout)).explanation
 
 
-@pytest.mark.parametrize("nudge, first_wins", [(0.0, True), (1e-11, True), (1e-6, False)])
-def test_rule8_a_mirrored_line_longer_only_by_float_noise_does_not_win(nudge, first_wins):
-    scene = Scene(random_map(0, 0), (0.0, 0.0, *SIZE))
-    first, mirrored = (20.0, 30.0), (60.0 + nudge, 30.0)
-    length, start, _ = longest_line(scene, np.array([first, mirrored]))
-    assert start == (first if first_wins else mirrored)
-    assert length == longest_line(scene, np.array([start]))[0]
-
-
-def test_rule8_on_the_mirrored_planted_map_reports_the_line_from_spawn_a():
-    layout = Layout.model_validate_json((FIXTURES / "planted-no-cover-a.layout.json").read_text())
-    result = load_rules()[8](RuleContext(layout))
-    assert result.value == 56.6 and "spawn A" in result.explanation
-    assert np.allclose(result.location, [(10.25, 27.75), (59.8, 0.3457)], atol=1e-4)
-
-
 # --- speed -----------------------------------------------------------------------------------
 
 

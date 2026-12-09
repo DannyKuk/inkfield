@@ -54,7 +54,7 @@ flowchart TB
 
 - **Backend:** Python, FastAPI, LangGraph/LangChain, OpenCV, numpy, Blender 5.x headless as a subprocess.
 - **Frontend:** Next.js + TypeScript + Tailwind + shadcn/ui; 3D with three.js through react-three-fiber + drei.
-- **Blender** is installed locally (documented in [setup](setup.md)); a Docker image is a "could" (#30).
+- **Blender** is installed locally (documented in [setup](setup.md)), or runs headless in the backend image with `docker compose up` ([docker](decisions/docker.md)).
 - **Prompts** are Markdown files in `prompts/`, never strings in code ([decision](decisions/prompts.md)).
 - **Providers** are config, not code: OpenRouter (default), Anthropic API, `claude -p` (local development only, the user's own subscription), LM Studio.
 - **Recorded mode:** every model call can be recorded and replayed. Tests, CI and the landing page replay use recordings; nothing there calls a model.
@@ -147,4 +147,4 @@ Sketch reading (accuracy vs hand-checked and generated sketches) · letters + co
 
 ## 10. Showcase
 
-A product video plus a static landing page ([landing](decisions/landing.md)): the film, a replay of saved runs in 3D and the eval numbers. Recorded parts are labelled as recorded; the live app runs locally.
+A product video plus a static landing page ([landing](decisions/landing.md)): the film, a replay of a saved run in 3D and the eval numbers. Recorded parts are labelled as recorded; the live app runs locally.

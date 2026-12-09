@@ -1,6 +1,6 @@
 # Build plan
 
-Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and the review booked. The showcase must be online before booking. Every ticket below becomes a GitHub issue on the [roadmap board](https://github.com/users/DannyKuk/projects/5); the issue is the source of truth once it exists.
+Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and the review booked. The landing page must be online before booking. Every ticket below becomes a GitHub issue on the [roadmap board](https://github.com/users/DannyKuk/projects/5); the issue is the source of truth once it exists.
 
 **Rule for scope:** build a thin end-to-end version first (M1), then deepen. When time runs short, cut from the bottom of the cut list, never the evals or the docs.
 
@@ -15,7 +15,7 @@ Deadline **16 Dec 2026**: hand-in (merge into the course submission repo) and th
 | M3b Design pass | 8 Dec | A real UI/UX design from a walkthrough of the app; the look the showcase and video use |
 | M3c Live-run follow-ups | 8 Dec | Findings from the second live run (#613) |
 | M4 Evals and safety | 11 Dec | Dated eval reports, safety tests, ethics write-up |
-| M5 Showcase and hand-in | 15 Dec | README short form, review cheat sheet, video, showcase online, presentation, hand-in on the last day |
+| M5 Showcase and hand-in | 15 Dec | README short form, review cheat sheet, video, landing page online, presentation, hand-in on the last day |
 
 ## Issue structure
 

@@ -125,7 +125,7 @@ One line per decision page: what was decided, and why in a few words. The pages 
 | [scene](decisions/scene.md) | Pure-Python generators, themes as data; the ink model is drawn in the browser | testable without Blender; the 3D view is there as soon as Read finishes |
 | [scene-dressing](decisions/scene-dressing.md) | Props stand only where nobody walks, sees through or takes cover; code decides, the model proposes | scenery must never change what rules and bots measure |
 | [blender-runner](decisions/blender-runner.md) | Blender runs as a headless subprocess with a timeout | no shell, typed errors, and a stuck Blender is killed, not left running |
-| [landing](decisions/landing.md) | A static page with the film and a replay of saved runs; the live app runs locally | a hosted live app would spend model money on every visitor |
+| [landing](decisions/landing.md) | A static page with the film and a replay of a saved run; the live app runs locally | a hosted run starts bots and Blender on a small shared server ([docker](decisions/docker.md)) |
 | [showcase](decisions/showcase.md) | The earlier plan for that page: a video and a static build that replays saved runs (replaced by the landing page) | same reason |
 
 ### App and UI

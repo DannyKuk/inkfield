@@ -27,5 +27,5 @@ def test_check_runs_every_rule_in_order(name):
 def test_check_is_fast_enough_for_live_editing(name):
     seconds, _ = best_cpu_seconds(check, lambda: sample(name))  # a fresh layout each run
     # in units of a fixed Python workload run just now: idle about 5x and 8x on the Mac,
-    # alone up to 6x and 10x on the runner
-    assert seconds < 13 * reference_seconds(), f"{seconds * 1000:.0f} ms"
+    # alone up to 6.7x and 10.3x on the runner
+    assert seconds < 12 * reference_seconds(), f"{seconds * 1000:.0f} ms"

@@ -14,8 +14,8 @@ os.environ.pop("SCENE_DRESSING", None)  # no props unless a test asks for them
 os.environ["LANGSMITH_TRACING"] = "false"  # no trace leaves a test, whatever .env says
 for _name in ("LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGSMITH_TRACING_V2"):
     os.environ.pop(_name, None)
-# numpy's AVX-512 sin and cos differ from the Mac's in the last bit, which can flip a tie in the
-# rules and so change a recorded request; set before numpy loads (no-op off x86)
+# numpy's AVX-512 maths differs from the Mac's in the last bit, which can flip a tie in the rules
+# and so change a recorded request; set before numpy loads (no-op off x86)
 NUMPY_PIN = "X86_V4 AVX512_ICL AVX512_SPR"
 os.environ["NPY_DISABLE_CPU_FEATURES"] = NUMPY_PIN
 
@@ -145,46 +145,3 @@ def recorded_bots() -> Iterator[object]:
 
     with bot_games() as games:
         yield games
-
-
-# TEMP diagnostics: dump every Luna miss body and the tests this worker ran before it.
-_DIAG_SEEN: list[str] = []
-
-
-def pytest_runtest_logstart(nodeid: str, location: object) -> None:
-    _DIAG_SEEN.append(nodeid)
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _diag_dump_misses() -> None:
-    import json
-
-    from app.bots import playtest
-    from app.llm import recording
-
-    out = os.environ.get("REPLAY_MISS_DIR")
-    if not out:
-        return
-    from tests.test_tmp_timing_diag import test_tmp_raw_mirror_lengths
-
-    test_tmp_raw_mirror_lengths()
-    real = recording.Cassette.replay
-
-    def replay(self, body):
-        try:
-            return real(self, body)
-        except recording.ReplayMiss as miss:
-            if "luna" in miss.model:
-                folder = Path(out)
-                folder.mkdir(parents=True, exist_ok=True)
-                info = {
-                    "worker": os.environ.get("PYTEST_XDIST_WORKER"),
-                    "cpu": os.cpu_count(),
-                    "bot_workers": playtest.DEFAULT_WORKERS,
-                    "seen": _DIAG_SEEN,
-                    "body": body,
-                }
-                (folder / f"{miss.key}-{os.getpid()}.json").write_text(json.dumps(info, indent=1))
-            raise
-
-    recording.Cassette.replay = replay

@@ -77,3 +77,13 @@ test("the Send bar of the mark question is pinned to the dialog's bottom", async
   const bar = screen.getByRole("button", { name: "Send answer" }).closest('[data-slot="dialog-footer"]')!;
   expect(getComputedStyle(bar).position).toBe("sticky");
 });
+
+const css = () => [...document.head.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+
+test("short windows (under 72 rem tall) shrink the mark crops; only tall ones keep the big crops", async () => {
+  await show(letters, false);
+  const row = screen.getByRole("group", { name: "Mark 1" }).closest("li")!;
+  expect(row).toHaveClass("short:grid-cols-[8rem_1fr]", "xl:tall:grid-cols-[13rem_1fr]");
+  expect(css()).toMatch(/@media \(height < 72rem\)[^@]*short\\:grid-cols-\\\[8rem_1fr\\\]/);
+  expect(css()).toMatch(/@media \(height >= 72rem\)[^@]*tall\\:grid-cols-\\\[13rem_1fr\\\]/);
+});

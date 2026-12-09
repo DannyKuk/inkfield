@@ -186,7 +186,7 @@ function Crop({ src, alt, className }: { src: string; alt: string; className?: s
     );
   }
   return (
-    <div className={cn("relative aspect-4/3 w-full overflow-hidden border bg-muted", className)}>
+    <div className={cn("relative aspect-4/3 w-full overflow-clip border bg-muted", className)}>
       {!loaded && <Skeleton className="absolute inset-0" />}
       {/* A plain img: the picture comes from the server, any size. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -315,7 +315,7 @@ function LetterForm({ question, sending, failed, onAnswer }: FormProps) {
       />
       <ul className="flex flex-col gap-3">
         {found.map((c, i) => (
-          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[9rem_1fr_6.5rem] xl:grid-cols-[10rem_1fr_7rem] [@media(min-height:62rem)]:xl:grid-cols-[13rem_1fr_8rem]" : "grid-cols-[9rem_1fr] xl:grid-cols-[10rem_1fr] [@media(min-height:62rem)]:xl:grid-cols-[13rem_1fr]")}>
+          <li key={c.id} className={cn("grid items-center gap-3", map ? "grid-cols-[9rem_1fr_6.5rem] short:grid-cols-[8rem_1fr_6rem] xl:short:grid-cols-[9rem_1fr_6.5rem] xl:tall:grid-cols-[13rem_1fr_8rem]" : "grid-cols-[9rem_1fr] short:grid-cols-[8rem_1fr] xl:short:grid-cols-[9rem_1fr] xl:tall:grid-cols-[13rem_1fr]")}>
             <Crop src={c.contextImage || c.image} alt={`Mark ${i + 1} cut from your sketch`} />
             <div className="flex flex-col items-start gap-2">
               <ToggleGroup
@@ -455,7 +455,7 @@ function LetterWallForm({ question, sending, failed, onAnswer }: FormProps) {
       </ul>
       <ul className="flex flex-col gap-3">
         {marks.map((m) => (
-          <li key={m.id} className="grid grid-cols-[11rem_1fr_auto] items-center gap-3 xl:grid-cols-[13rem_1fr_auto]">
+          <li key={m.id} className="grid grid-cols-[11rem_1fr_auto] items-center gap-3 short:grid-cols-[9rem_1fr_auto] xl:tall:grid-cols-[13rem_1fr_auto]">
             <Crop src={m.contextImage || m.image} alt={`The ${m.letter} and the sketch round it`} />
             <div className="flex flex-col items-start gap-2">
               <span className="font-heading text-sm font-semibold">The {m.letter}</span>
@@ -531,7 +531,7 @@ function AreaForm({ question, sending, failed, onAnswer }: FormProps) {
         description="Nobody can walk into this area."
       />
       {image ? (
-        <Crop src={image} alt="The area, cut from your sketch" />
+        <Crop src={image} alt="The area, cut from your sketch" className="short:max-h-[34dvh]" />
       ) : area && !choices.some((c) => c.preview) ? (
         <AreaOutline area={area} />
       ) : null}

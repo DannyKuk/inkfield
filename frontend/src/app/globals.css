@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Windows under 72 rem (1152 px at the default size) tall: laptops and 1080p screens; the big monitor stays tall. */
+@custom-variant short (@media (height < 72rem));
+@custom-variant tall (@media (height >= 72rem));
 
 @theme inline {
   --color-background: var(--background);

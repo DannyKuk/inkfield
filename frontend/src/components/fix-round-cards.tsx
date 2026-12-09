@@ -54,8 +54,9 @@ interface FixRoundCardsProps {
 }
 
 // Columns follow the option count; one to two cards are capped and centred, three share the width.
+// A lone card on a short window is wider: its map sits beside its text.
 const COLUMNS = {
-  1: "md:grid-cols-[minmax(0,24rem)] md:justify-center",
+  1: "md:grid-cols-[minmax(0,24rem)] md:justify-center md:short:grid-cols-[minmax(0,60rem)]",
   2: "md:grid-cols-[repeat(2,minmax(0,24rem))] md:justify-center",
   3: "md:grid-cols-3",
   4: "md:grid-cols-[repeat(2,minmax(0,24rem))] md:justify-center",
@@ -257,6 +258,7 @@ export function FixRoundCards({
                 <li key={option.id} className="flex min-w-0">
                   <OptionCard
                     option={option}
+                    alone={options.length === 1}
                     index={i + 1}
                     rules={rules}
                     lanes={question.lanes}
@@ -388,6 +390,9 @@ function RuleChip({
 
 const BOTS_RULE = 12;
 
+// On a short window the map never takes more than about half the height, centred in its frame.
+const MAP_CAP = "short:mx-auto short:w-auto short:max-w-full short:max-h-[calc(50dvh-4rem)]";
+
 function FailingRules({ ids, rules, bots }: { ids: readonly number[]; rules: Rules; bots: string | null }) {
   if (!ids.length) return null;
   return (
@@ -406,6 +411,7 @@ function FailingRules({ ids, rules, bots }: { ids: readonly number[]; rules: Rul
 
 function OptionCard({
   option,
+  alone,
   index,
   rules,
   lanes,
@@ -419,6 +425,8 @@ function OptionCard({
   onShowOnMap,
 }: {
   option: FixOption;
+  /** The only card of the round: on a short window the map and the text sit side by side. */
+  alone: boolean;
   index: number;
   rules: Rules;
   /** The question's lines; this card draws those of the rules it clears. */
@@ -469,57 +477,61 @@ function OptionCard({
           {option.id === FENCE_ALL && <span className="hand-note shrink-0 text-sm">one click</span>}
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-3">
+      <CardContent className={cn("flex flex-1 flex-col gap-3", alone && "md:short:grid md:short:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:short:grid-rows-[auto_1fr] md:short:gap-x-4")}>
         {effect && (
-          <p data-testid="card-effect" className="text-sm font-semibold">
+          <p data-testid="card-effect" className={cn("text-sm font-semibold", alone && "md:short:col-start-2 md:short:row-start-1")}>
             {effect}
           </p>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <ToggleGroup
-            aria-label={`Option ${index} map`}
-            value={[view]}
-            onValueChange={([next]) => next && setView(next as "before" | "after")}
-            spacing={0}
-          >
-            {(["before", "after"] as const).map((v) => (
-              <ToggleGroupItem
-                key={v}
-                value={v}
-                variant="outline"
-                size="sm"
-                className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
-              >
-                {v === "before" ? "Now" : "After"}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          {onShowOnMap && (
-            <Button variant="outline" size="sm" disabled={sending} onClick={onShowOnMap}>
-              Show on map
-            </Button>
-          )}
-        </div>
-        <figure className="flex flex-col gap-1">
-          <ChangeMap view={view} before={option.before} after={option.after} actions={option.actions} lanes={lines} />
-          {laneCaptions(lines, view).map((caption) => (
-            <figcaption key={caption} className="text-xs text-muted-foreground">
-              {caption}
-            </figcaption>
-          ))}
-        </figure>
-        {option.reason && <p className="ink-text break-words text-base">{option.reason}</p>}
-        <Fixes option={option} rules={rules} />
-        <OverBoth today={today} option={option} />
-        {play ? (
-          <div className="flex flex-col gap-2" data-play={view}>
-            <FairnessBar label="Team A wins" {...bar(play.normal)} />
-            <FairnessBar label="Sides swapped" {...bar(play.swapped)} />
+        <div className={cn("contents", alone && "md:short:col-start-1 md:short:row-start-1 md:short:row-span-2 md:short:flex md:short:flex-col md:short:gap-3")}>
+          <div className="flex items-center justify-between gap-2">
+            <ToggleGroup
+              aria-label={`Option ${index} map`}
+              value={[view]}
+              onValueChange={([next]) => next && setView(next as "before" | "after")}
+              spacing={0}
+            >
+              {(["before", "after"] as const).map((v) => (
+                <ToggleGroupItem
+                  key={v}
+                  value={v}
+                  variant="outline"
+                  size="sm"
+                  className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                >
+                  {v === "before" ? "Now" : "After"}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {onShowOnMap && (
+              <Button variant="outline" size="sm" disabled={sending} onClick={onShowOnMap}>
+                Show on map
+              </Button>
+            )}
           </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">This question has no bot numbers for the map as it is.</p>
-        )}
-        <Numbers option={option} view={view} today={today} />
+          <figure className="flex flex-col gap-1">
+            <ChangeMap view={view} before={option.before} after={option.after} actions={option.actions} lanes={lines} className={MAP_CAP} />
+            {laneCaptions(lines, view).map((caption) => (
+              <figcaption key={caption} className="text-xs text-muted-foreground">
+                {caption}
+              </figcaption>
+            ))}
+          </figure>
+        </div>
+        <div className={cn("contents", alone && "md:short:col-start-2 md:short:flex md:short:flex-col md:short:gap-3")}>
+          {option.reason && <p className="ink-text break-words text-base short:text-sm">{option.reason}</p>}
+          <Fixes option={option} rules={rules} />
+          <OverBoth today={today} option={option} />
+          {play ? (
+            <div className="flex flex-col gap-2" data-play={view}>
+              <FairnessBar label="Team A wins" {...bar(play.normal)} />
+              <FairnessBar label="Sides swapped" {...bar(play.swapped)} />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">This question has no bot numbers for the map as it is.</p>
+          )}
+          <Numbers option={option} view={view} today={today} />
+        </div>
       </CardContent>
       <CardFooter className="mt-auto">
         <Button ref={approveRef} onBlur={onBlur} className="w-full" aria-keyshortcuts={selected ? "Enter" : undefined} disabled={sending} onClick={onApprove}>

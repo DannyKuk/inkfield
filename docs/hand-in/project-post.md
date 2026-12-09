@@ -49,7 +49,7 @@ Code (MIT): https://github.com/DannyKuk/inkfield
 ## To fill in when posting
 
 - [ ] Cover image: upload `project-post-cover.png`
-- [ ] "Looking for" tags: pick from Potential users, Co-founder, New job, Freelance projects, Not sure yet
-- [ ] Links: project link (landing page or repo) and LinkedIn
+- [ ] "Looking for": New job
+- [ ] Links: project link https://inkfield.dkwebsite.de, plus LinkedIn
 - [ ] Numbers: re-check against the README the day it is posted
 - [ ] The form has more steps after the description that have not been seen yet; check them when posting

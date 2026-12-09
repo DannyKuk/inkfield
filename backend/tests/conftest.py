@@ -161,6 +161,9 @@ def _diag_dump_misses() -> None:
     out = os.environ.get("REPLAY_MISS_DIR")
     if not out:
         return
+    from tests.test_tmp_timing_diag import test_tmp_raw_mirror_lengths
+
+    test_tmp_raw_mirror_lengths()
     real = recording.Cassette.replay
 
     def replay(self, body):

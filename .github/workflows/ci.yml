@@ -60,18 +60,20 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           REPLAY_MISS_DIR: ${{ runner.temp }}/replay-misses
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: replay-misses-${{ matrix.shard }}
-          path: ${{ runner.temp }}/replay-misses
-          if-no-files-found: ignore
       # The bots' time-budget tests and the band map's 20 s check (35 s on the runner, 16 s on a
       # Mac) need a quiet, fast machine; they run locally at push.
       - if: ${{ matrix.shard == 1 && !cancelled() }}
         run: >-
           uv run pytest -m "serial and not budget" -rfE
           --deselect "tests/test_check_bounds.py::test_a_layout_at_the_caps_checks_in_seconds[band]"
+        env:
+          REPLAY_MISS_DIR: ${{ runner.temp }}/replay-misses
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-misses-${{ matrix.shard }}
+          path: ${{ runner.temp }}/replay-misses
+          if-no-files-found: ignore
 
   frontend:
     runs-on: ubuntu-latest

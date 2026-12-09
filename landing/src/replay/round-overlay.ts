@@ -17,6 +17,9 @@ const STEPS = 24;
 const TRAIL_S = 2;
 const TRAIL_STEPS = 8;
 const TRAIL_HEIGHT_M = 0.12;
+/** How fast a puck may slide into or out of its spread place, in metres per round second. */
+export const SPREAD_SPEED = 3;
+const SPREAD_SNAP_S = 0.5;
 
 export interface RoundOverlay {
   /** The bots, sight lines and kill marks; add it over the ink model. */
@@ -49,7 +52,7 @@ function reshape(lines: LineSegments2, positions: number[], colors?: number[]) {
 export function spreadPucks(positions: readonly Point[], alive: readonly boolean[], radius = PUCK_RADIUS_M): Point[] {
   const out = positions.map(([x, y]): Point => [x, y]);
   const live = out.flatMap((_, i) => (alive[i] ? [i] : []));
-  const gap = radius * 2.1;
+  const gap = radius * 1.7; // a little overlap keeps each one countable and the group close to where it stands
   for (let pass = 0; pass < 6; pass++) {
     for (const [n, i] of live.entries()) {
       for (const j of live.slice(n + 1)) {
@@ -120,13 +123,23 @@ export function buildRoundOverlay(round: BotRound, palette: InkPalette, objectiv
   }
 
   let shown = -1;
+  let offsets: Point[] = round.bots.map(() => [0, 0]);
   return {
     group,
     update(t) {
       if (t === shown) return;
+      const dt = Math.abs(t - shown);
       shown = t;
       const snap = snapshotAt(round, t);
-      const now = { ...snap, positions: spreadPucks(snap.positions, snap.alive) };
+      const target = spreadPucks(snap.positions, snap.alive).map(([x, y], i): Point => [x - snap.positions[i][0], y - snap.positions[i][1]]);
+      // A puck eases into its spread place, so one bot meeting another doesn't make it jump; a seek or a key moment snaps.
+      const most = dt > SPREAD_SNAP_S ? Infinity : SPREAD_SPEED * dt;
+      offsets = offsets.map(([ox, oy], i) => {
+        const [dx, dy] = [target[i][0] - ox, target[i][1] - oy];
+        const d = Math.hypot(dx, dy);
+        return d <= most ? target[i] : [ox + (dx * most) / d, oy + (dy * most) / d];
+      });
+      const now = { ...snap, positions: snap.positions.map(([x, y], i): Point => [x + offsets[i][0], y + offsets[i][1]]) };
       pucks.forEach((puck, i) => {
         puck.visible = now.alive[i];
         puck.position.set(now.positions[i][0], 0, now.positions[i][1]);
@@ -148,7 +161,7 @@ export function buildRoundOverlay(round: BotRound, palette: InkPalette, objectiv
       round.bots.forEach((bot, i) => {
         if (!now.alive[i]) return;
         for (let k = 0; k < TRAIL_STEPS; k++) {
-          const [from, to] = [samples[k + 1].positions[i], samples[k].positions[i]];
+          const [from, to] = [samples[k + 1].positions[i], samples[k].positions[i]].map(([x, y]) => [x + offsets[i][0], y + offsets[i][1]]);
           if (from[0] === to[0] && from[1] === to[1]) continue;
           positions.push(from[0], TRAIL_HEIGHT_M, from[1], to[0], TRAIL_HEIGHT_M, to[1]);
           colors.push(...trailColour[bot.side][k + 1], ...trailColour[bot.side][k]);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import type { BotRound, Replay } from "../replay/data.ts";
+import type { BotRound, Point, Replay } from "../replay/data.ts";
 import type { InkPalette } from "../replay/ink.ts";
 import { createPanel, type Panel } from "../replay/panel.ts";
 import { createPlayer } from "../replay/player.ts";
@@ -20,7 +20,7 @@ import {
   standing,
   stepMsAt,
 } from "../replay/round.ts";
-import { buildRoundOverlay, PUCK_RADIUS_M, spreadPucks } from "../replay/round-overlay.ts";
+import { buildRoundOverlay, PUCK_RADIUS_M, SPREAD_SPEED, spreadPucks } from "../replay/round-overlay.ts";
 import { beatsFor } from "../replay/steps.ts";
 import type { RoundFeed, Viewer } from "../replay/viewer.ts";
 import { fakeClock } from "./clock.ts";
@@ -271,7 +271,28 @@ describe("the round on the ink model", () => {
       const drawn = spreadPucks(now.positions, now.alive);
       const live = drawn.filter((_, i) => now.alive[i]);
       for (const [n, a] of live.entries())
-        for (const b of live.slice(n + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `at ${t}`).toBeGreaterThan(PUCK_RADIUS_M * 1.9);
+        for (const b of live.slice(n + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `at ${t}`).toBeGreaterThan(PUCK_RADIUS_M * 1.6);
+    }
+  });
+
+  it("never makes a puck jump while the round plays: it slides into its spread place", () => {
+    const overlay = buildRoundOverlay(round, PALETTE, replay.maps[round.map].markers.objective);
+    const pucks = overlay.group.children.filter((c) => c.name.startsWith("bot_"));
+    const dt = 1 / 60;
+    let was: Point[] | null = null;
+    for (let t = 0; t <= duration(round); t += dt) {
+      overlay.update(t);
+      const now = pucks.map((p): Point => [p.position.x, p.position.z]);
+      const real = snapshotAt(round, t);
+      if (was) {
+        const before = snapshotAt(round, t - dt);
+        now.forEach((at, i) => {
+          if (!real.alive[i]) return;
+          const own = Math.hypot(real.positions[i][0] - before.positions[i][0], real.positions[i][1] - before.positions[i][1]);
+          expect(Math.hypot(at[0] - was![i][0], at[1] - was![i][1]) - own, `bot ${i} at ${t.toFixed(2)}`).toBeLessThanOrEqual(SPREAD_SPEED * dt + 1e-6);
+        });
+      }
+      was = now;
     }
   });
 });

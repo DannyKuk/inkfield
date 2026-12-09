@@ -11,11 +11,12 @@ describe("evals page copy", () => {
     expect(readFileSync(resolve(landing, "evals/index.html"), "utf8")).toBe(evalsCopy(source));
   });
 
-  it("uses the landing's fonts, links back, and keeps the rest of the page", () => {
+  it("uses the landing's fonts, links back, opens the GitHub reports in a new tab, and keeps the rest of the page", () => {
     const copy = evalsCopy(source);
     expect(copy).not.toContain("googleapis");
     expect(copy).toContain('href="../src/fonts.css"');
     expect(copy).toContain('<a href="../">');
+    expect(copy).toContain('<a href="${esc(m.href)}" target="_blank" rel="noopener">');
     expect(copy).toContain("const D=");
   });
 

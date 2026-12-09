@@ -26,6 +26,10 @@ const builtHtml = () => readFileSync(join(out, "index.html"), "utf8");
 const withoutLinkTargets = (html: string) =>
   html.replace(/<a\b[^>]*>/gi, (tag) => tag.replace(/(\shref\s*=\s*)("[^"]*"|'[^']*')/i, '$1""'));
 
+// The evals page keeps each report link as data and writes it as the href of an <a>; blank those values like the others.
+const withoutReportLinks = (html: string) =>
+  html.replace(/"href":"https:\/\/github\.com\/DannyKuk\/inkfield\/blob\/main\/[\w./-]+"/g, '"href":""');
+
 const entities: [string, string][] = [["&quot;", '"'], ["&lt;", "<"], ["&gt;", ">"], ["&amp;", "&"]];
 const decode = (s: string) => entities.reduce((acc, [from, to]) => acc.split(from).join(to), s);
 
@@ -79,12 +83,29 @@ describe("built page", () => {
     for (const file of files) {
       let text = readFileSync(file, "utf8");
       if (file.endsWith(".html")) text = withoutLinkTargets(text);
+      if (file.endsWith("evals/index.html")) text = withoutReportLinks(text);
       if (file.endsWith(".svg")) text = text.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "");
       // three.js makes its canvas with createElementNS: a namespace name, not a request.
       if (/\.m?js$/.test(file)) text = text.replace(/createElementNS\(`http:\/\/www\.w3\.org\/1999\/xhtml`/g, "");
       const hit = text.match(external);
       expect(hit?.[0], file.slice(out.length)).toBeUndefined();
     }
+  });
+
+  it("serves the evals page at /evals/ with the landing's own fonts and a way back", () => {
+    const html = readFileSync(join(out, "evals/index.html"), "utf8");
+    expect(html).toContain("<title>Inkfield evals</title>");
+    expect(html).not.toMatch(/googleapis|gstatic|preconnect/);
+    const css = html.match(/<link[^>]*rel="stylesheet"[^>]*href="(\.\.\/assets\/[^"]+\.css)"/)?.[1];
+    expect(css).toBeDefined();
+    const fonts = readFileSync(join(out, "evals", css!), "utf8");
+    for (const family of ["Bricolage Grotesque", "Geist", "Geist Mono"]) expect(fonts).toContain(`font-family:${family}`);
+    expect(html).toContain('<a href="../">');
+    expect(builtHtml()).toContain('<a href="evals/">evals overview</a>');
+  });
+
+  it("follows the visitor's system colour setting on the evals page", () => {
+    expect(readFileSync(join(out, "evals/index.html"), "utf8")).toMatch(/prefers-color-scheme:\s*dark/);
   });
 
   it("stores nothing in the browser and sets no cookie", () => {

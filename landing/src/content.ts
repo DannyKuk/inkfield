@@ -57,5 +57,4 @@ export const misses = {
   claims: ["except rule cases", "7.91 against random's 7.87"],
 };
 
-export const overviewUrl = `${BLOB}/docs/evals/overview.md`;
 export const reportUrl = (file: string) => `${BLOB}/docs/evals/${file}`;

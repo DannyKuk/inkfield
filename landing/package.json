@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "sync-evals": "node scripts/sync-evals.ts",
     "test": "vitest run"
   },
   "engines": {

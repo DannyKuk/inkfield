@@ -1,29 +1,4 @@
-@font-face {
-  font-family: "Geist";
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-weight: 200 800;
-  font-stretch: 75% 100%;
-  font-display: swap;
-  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2")
-    format("woff2");
-}
-@font-face {
-  font-family: "Kalam";
-  font-weight: 700;
-  font-display: swap;
-  src: url("@fontsource/kalam/files/kalam-latin-700-normal.woff2") format("woff2");
-}
+@import "./fonts.css";
 
 :root {
   --table: #eceff3;

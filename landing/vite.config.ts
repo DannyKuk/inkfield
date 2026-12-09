@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { renderTemplate } from "./src/template.ts";
@@ -22,6 +23,12 @@ export default defineConfig({
   base: "./",
   plugins: [template(), plainSlashes()],
   // The replay's three.js chunk is about 700 kB; it loads only when the panel comes near.
-  build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 800 },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 800,
+    rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), evals: resolve(import.meta.dirname, "evals/index.html") } },
+  },
   test: { include: ["src/**/*.test.ts"], testTimeout: 60_000 },
 });

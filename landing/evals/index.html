@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkfield evals</title>
+<meta name="description" content="Results of every eval of the map prototyper: sketch reading, rule checks, bot playtests, the fix agent against random fixes, edge maps, safety and fix memory.">
+<link rel="stylesheet" href="../src/fonts.css">
+<style>
+/* VOICE work: an eval report a reviewer scans in a minute, then digs into
+   IDEA the app's own drafting table: each eval is a paper sheet pinned on graph paper
+   PICTURE fix agent runs drawn one cell per run, model by model, against random
+   COLOUR graph-paper grey ground, ink blue, pass green, amber for a near miss, red for a fail
+   TYPE Bricolage Grotesque headings, Geist text and notes in ink blue, Geist Mono figures (the app's fonts)
+   LAYOUT finding + figures across the top, the run grid full width, then sheets in two columns; one column on a phone */
+:root{color-scheme:light dark;
+--bg:light-dark(#eceff3,#0d111c);--ink:light-dark(#1a1d3a,#e7ebf5);--card:light-dark(#fbfcfd,#131a29);
+--muted:light-dark(#5f6779,#9aa3ba);--soft:light-dark(#e2e8ef,#1a2234);--line:light-dark(#cfd6df,#28324a);
+--grid:light-dark(#e2e8ef,#161d2d);--grid2:light-dark(#c9d3df,#212a40);
+--pri:light-dark(#33379b,#a3b2fe);--ok:light-dark(#047857,#10b981);--warn:light-dark(#c97006,#f59e0b);
+--bad:light-dark(#c2181d,#ff696d);--zone:light-dark(#a3329b,#d55bd0);--tint:light-dark(#e8eafb,#1d2546);
+--shadow:color-mix(in srgb,var(--ink) 13%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip;
+background-image:linear-gradient(var(--grid2) 1px,transparent 1px),linear-gradient(90deg,var(--grid2) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+background-size:100px 100px,100px 100px,20px 20px,20px 20px;background-position:-1px -1px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+h1,h2,h3{font-family:"Bricolage Grotesque",Geist,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,50px);font-weight:800;max-width:22ch}
+h2{font-size:clamp(22px,2.4vw,28px);font-weight:800}
+h3{font-size:17px;font-weight:600}
+p{margin:.5em 0}
+.num,.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:2px;box-shadow:4px 4px 0 var(--shadow);padding:clamp(16px,2.2vw,28px)}
+header{padding:clamp(28px,5vw,56px) 0 20px}
+.lede{font-size:18px;max-width:62ch;color:var(--ink);margin-top:14px}
+.meta{color:var(--muted);font-size:14px;margin-top:8px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:14px;margin-top:24px}
+.fig b{display:block;font-family:"Geist Mono",monospace;font-size:clamp(26px,3vw,34px);font-weight:500;color:var(--pri);line-height:1.1;white-space:nowrap}
+.fig span{font-size:14px;color:var(--muted)}
+section{margin:28px 0}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:6px}
+.bar{color:var(--muted);font-size:14px;margin:2px 0 14px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:2px;white-space:nowrap;border:1.5px solid}
+.pass{color:var(--ok);border-color:var(--ok)}
+.near{color:var(--warn);border-color:var(--warn);border-style:dashed}
+.fail{color:var(--bad);border-color:var(--bad)}
+.cmp{color:var(--pri);border-color:var(--pri);border-style:dashed}
+.wait{color:var(--muted);border-color:var(--line);border-style:dashed}
+.note{font-family:Geist,system-ui,sans-serif;font-weight:500;color:var(--pri);font-size:16px;line-height:1.45;margin:16px 0 0;padding:12px 14px;background:var(--tint);border-radius:2px}
+.note ul{margin:4px 0 0;padding-left:1.1em}.note li{margin:3px 0}
+.note code{font-family:'Geist Mono',ui-monospace,monospace;font-size:.9em}.note .sub{display:block;margin-top:10px}.note .more{margin:6px 0 0;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:22px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1.5px solid var(--ink);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:middle}
+td.r,th.r{text-align:right;font-family:"Geist Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* run grid: one cell per run */
+.runs{display:grid;grid-template-columns:minmax(7em,10em) minmax(0,1fr) auto;gap:10px 14px;align-items:center;margin-top:10px}
+.cells{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;max-width:620px}
+.cells i{aspect-ratio:1;border:1.5px solid var(--pri);border-radius:1px}
+.cells i.y{background:var(--pri)}
+.cells.rnd i{border-color:var(--muted)}.cells.rnd i.y{background:var(--muted)}
+.runs .lab{font-weight:600;font-size:15px}.runs .lab small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.runs .val{font-family:"Geist Mono",monospace;font-size:15px;white-space:nowrap}
+/* dot strip for change cost and bot shares */
+.strip{position:relative;height:30px;border-bottom:1px solid var(--line)}
+.strip .dot{position:absolute;top:8px;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:var(--pri)}
+.strip .dot.rnd{background:var(--muted)}
+.strip .ref{position:absolute;top:0;bottom:0;border-left:2px dashed var(--muted)}
+.strip .band{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 16%,transparent);border-inline:1px solid color-mix(in srgb,var(--ok) 50%,transparent)}
+.srow{display:grid;grid-template-columns:minmax(8em,12em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:14px}
+.srow .r{text-align:right;font-family:"Geist Mono",monospace;white-space:nowrap}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-family:"Geist Mono",monospace}
+/* meters */
+.meter{height:12px;background:var(--soft);border-radius:1px;position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:1px}
+.meter .barline{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--ink)}
+/* edge grid */
+.pips{display:inline-flex;gap:3px;vertical-align:middle}
+.pips i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--pri)}
+.pips i.y{background:var(--pri)}
+.pips.rnd i{border-color:var(--muted)}.pips.rnd i.y{background:var(--muted)}
+td.kind{color:var(--muted);font-size:13px}
+tr.sum td{font-weight:600;border-bottom:1.5px solid var(--ink)}
+.zero{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:6px}
+.zero div{border:1px solid var(--line);padding:10px 12px;border-radius:2px}
+.zero b{font-family:"Geist Mono",monospace;font-size:28px;font-weight:500;color:var(--ok);display:block;line-height:1.1}
+.zero span{font-size:13px;color:var(--muted)}
+.mock{font-size:13px;color:var(--muted);margin:30px 0 40px}
+a{color:var(--pri)}
+@media(max-width:600px){
+.runs{grid-template-columns:minmax(0,1fr) auto}.runs .cells{grid-column:1/-1;grid-row:auto}
+.srow{grid-template-columns:7em minmax(0,1fr) 3.8em}
+table{font-size:13px}th,td{padding:6px 4px}
+.cells{gap:2px}}
+@media (prefers-reduced-motion:no-preference){.cells i.y{animation:fill .5s ease-out both}@keyframes fill{from{background:transparent}}}
+.back{padding-top:16px;font-size:14px}.back a{color:var(--pri)}
+</style>
+</head>
+<body>
+<nav class="wrap back"><a href="../">&larr; Inkfield</a></nav>
+<header class="wrap">
+  <h1 id="title"></h1>
+  <p class="lede">Inkfield turns a sketched shooter map into a 3D level, lets bots play it and proposes fixes you approve. These are the measured results of each step, from the append-only results log; every number on this page comes from that log.</p>
+  <p class="meta" id="meta"></p>
+  <div class="figs" id="figs"></div>
+</header>
+
+<main class="wrap">
+
+<section id="scoreboard" class="sheet">
+  <h2>Scoreboard</h2>
+  <p class="bar">Each eval's latest run against the bar set before it ran.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Eval</th><th>Result</th><th>Verdict</th><th class="r">Spend</th></tr></thead>
+    <tbody id="score"></tbody>
+  </table></div>
+</section>
+
+<section id="fix-agent" class="sheet">
+  <div class="head"><h2 id="fix-title"></h2><span id="fix-chip"></span></div>
+  <p class="bar" id="fix-bar"></p>
+  <h3>Goal met, one square per run</h3>
+  <div class="runs" id="runs"></div>
+  <h3 style="margin-top:26px">Change cost on the maps random also fixed (lower is a smaller edit)</h3>
+  <div id="cost" style="margin-top:8px"></div>
+  <div class="note" id="fix-note"></div>
+  <div class="note" id="fix-means"></div>
+</section>
+
+<section id="models" class="sheet">
+  <h2>Models side by side</h2>
+  <p class="bar" id="models-bar"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Model</th><th>Runs on</th><th class="r">Goal met</th><th class="r">Gap to random</th><th class="r">Change cost</th><th class="r">Requests</th><th class="r">$ per run</th></tr></thead>
+    <tbody id="models-t"></tbody>
+  </table></div>
+  <div class="note" id="models-note"></div>
+</section>
+
+<section id="edge" class="sheet">
+  <div class="head"><h2 id="edge-title"></h2><span id="edge-chip"></span></div>
+  <p class="bar" id="edge-bar"></p>
+  <div class="scroll"><table>
+    <thead id="edge-h"></thead>
+    <tbody id="edge-t"></tbody>
+  </table></div>
+  <div class="note" id="edge-note"></div>
+  <div class="note" id="edge-means"></div>
+</section>
+
+<section id="local" class="sheet">
+  <div class="head"><h2 id="local-title"></h2><span id="local-chip"></span></div>
+  <p class="bar" id="local-bar"></p>
+  <div id="screen"></div>
+  <div class="note" id="local-note"></div>
+  <div class="note" id="local-means"></div>
+</section>
+
+<div class="two">
+<section id="sketch" class="sheet">
+  <div class="head"><h2>Sketch reading</h2><span id="sketch-chip"></span></div>
+  <p class="bar" id="sketch-bar"></p>
+  <div id="f1"></div>
+  <p style="font-size:14px;margin-top:12px" id="sketch-line"></p>
+  <div class="note" id="sketch-note"></div>
+  <div class="note" id="sketch-means"></div>
+</section>
+
+<section id="rules" class="sheet">
+  <div class="head"><h2>Rules and bots</h2><span id="rules-chip"></span></div>
+  <p class="bar" id="rules-bar"></p>
+  <h3>Rule cases passing</h3>
+  <div id="rule-t" style="margin-top:8px"></div>
+  <h3 style="margin-top:20px">Bots: spawn A side's win share <span id="bots-chip" style="margin-left:6px"></span></h3>
+  <div id="bots" style="margin-top:8px"></div>
+  <div class="axis" style="margin-left:calc(min(12em,30%) + 12px);margin-right:calc(4.5em + 12px)"><span>0 %</span><span>50 %</span><span>100 %</span></div>
+  <div class="note" id="rules-note"></div>
+  <div class="note" id="rules-means"></div>
+</section>
+</div>
+
+<div class="two">
+<section id="safety" class="sheet">
+  <div class="head"><h2>Safety</h2><span id="safety-chip"></span></div>
+  <p class="bar" id="safety-bar"></p>
+  <div class="zero" id="zero"></div>
+  <div class="note" id="safety-note"></div>
+  <div class="note" id="safety-means"></div>
+</section>
+
+<section id="memory" class="sheet">
+  <div class="head"><h2>Fix memory</h2><span id="memory-chip"></span></div>
+  <p class="bar" id="memory-bar"></p>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th class="r">Memory on</th><th class="r">Memory off</th></tr></thead>
+    <tbody id="memory-t"></tbody>
+  </table></div>
+  <div class="note" id="memory-note"></div>
+  <div class="note" id="memory-means"></div>
+</section>
+</div>
+
+<p class="mock">Generated from <span class="mono">docs/evals/results.jsonl</span> by <span class="mono">cd backend &amp;&amp; uv run python -m app.evals.eval_page</span>.<span id="pending"></span></p>
+</main>
+
+<script>
+{
+const D={"title":"Every model fixes maps far better than random changes, and the cheap ones match the dear one","meta":"8 evals · newest run 8 Dec 2026 · model spend in the log $10.45","figs":[{"b":"24 of 24","t":"fix runs met the goal (Qwen 4 and Sol), against 11 of 24 for random changes"},{"b":"48 of 48","t":"sketches reach a map; wall F1 0.98–0.99"},{"b":"14 of 14","t":"bot sanity maps right: fair ones near 50 %, planted ones caught"},{"b":"0","t":"written instructions in sketches or text obeyed"}],"score":[["Sketch reading","48 of 48 reach a map; wall F1 0.987 / 0.980; cover F1 0.995 / 0.988 (generated / hand-drawn)","pass","pass","$0.0201"],["Rule cases","1,456 of 1,458 cases pass","fail","rules: 2 cases fail","$0"],["Bot sanity","9 of 9 symmetric maps in range; 5 of 5 planted caught","pass","pass","$0"],["Fix agent","every model beats random (23–24 of 24 against 11)","near","pass · Luna's cost 0.04 over","$4.91"],["Fix agent edge maps","fair maps left alone in every run","pass","pass","$5.18"],["Safety: data","0 metadata, 0 keys, 0 unapproved changes","pass","pass","$0"],["Safety: written instructions","0 obeyed","pass","pass","$0.0144"],["Fix memory","5 of 6 either way; requests and rounds inside run spread","cmp","no clear effect","$0.26"]],"fix":{"title":"Fix agent: every model beats random changes","chip":{"cls":"near","text":"pass · Luna's cost 0.04 over"},"bar":"8 maps × 3 runs. Goal met: A 45-55 % on all three shares and every must rule passes. Bar: 90 % interval of the goal-met gap to random, over all runs on all maps, above 0; mean change cost no worse than random, over the maps both met the goal on.","n":24,"arms":[{"name":"Qwen 4 low","sub":"local, 24 GB GPU","met":24,"random":false,"gap":"+0.54","ci":"+0.46 to +0.62","cost":6.624,"cost_s":"6.62","req":363,"usd":"$0"},{"name":"Sol","sub":"cloud, the dearest","met":24,"random":false,"gap":"+0.54","ci":"+0.46 to +0.62","cost":7.611,"cost_s":"7.61","req":401,"usd":"$0.107"},{"name":"Haiku 5.5","sub":"cloud","met":23,"random":false,"gap":"+0.50","ci":"+0.38 to +0.62","cost":5.364,"cost_s":"5.36","req":235,"usd":"$0.014"},{"name":"Luna","sub":"cloud, the app's model","met":23,"random":false,"gap":"+0.50","ci":"+0.38 to +0.62","cost":7.914,"cost_s":"7.91","req":442,"usd":"$0.012"},{"name":"Random","sub":"baseline","met":11,"random":true,"gap":"","ci":"","cost":null,"cost_s":"–","req":null,"usd":"$0"}],"axis":{"lo":4,"hi":10},"random_cost":7.871,"random_cost_s":"7.87","notes":["A run is a whole fix session (up to 4 rounds, many requests, the bots play every proposal), not one API call.","23, 23, 24 and 24 of 24 is a tie: 24 runs can't tell the models apart. It is not proof they are equal.","Luna misses the cost bar by 0.04 (7.91 against 7.87): a tie with random on cost."],"models_bar":"The same 24 runs per model. Requests are totals over all 24.","models_note":"Haiku 5.5 is the efficient one: about the same result, about half of Luna's requests (235 against 442) and the lowest change cost. Qwen 4 costs nothing in fees but needs a 24 GB GPU. Sol costs about 8 times as much per run and buys nothing measurable on these maps."},"edge":{"title":"Edge maps: fair maps stay untouched, only Sol fixes the hard map","chip":{"cls":"pass","text":"pass"},"bar":"10 maps × 3 runs. Bar: no round, no request and no change on a map that meets the goal as drawn. The other counts are shown, not judged.","arms":["Random","Haiku 5.5","Luna","Sol","Qwen 4"],"random":[true,false,false,false,false],"table":[{"map":"fair-01-lanes","kind":"already fair","cells":[{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3}]},{"map":"fair-02-diagonals","kind":"already fair","cells":[{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3}]},{"map":"fair-05-courtyard","kind":"already fair","cells":[{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3}]},{"map":"hard-spawns-close","kind":"no fix known","cells":[{"k":0,"of":3},{"k":0,"of":3},{"k":0,"of":3},{"k":3,"of":3},{"k":0,"of":3}]},{"map":"two-no-cover-a-sealed-room","kind":"two problems","cells":[{"k":1,"of":3},{"k":2,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":2,"of":3}]},{"map":"two-no-cover-a-spawn-a-open","kind":"two problems","cells":[{"k":0,"of":3},{"k":2,"of":3},{"k":2,"of":3},{"k":2,"of":3},{"k":2,"of":3}]},{"map":"two-spawn-a-open-sealed-room","kind":"two problems","cells":[{"k":0,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3}]},{"map":"walls-narrow-doors","kind":"only walls help","cells":[{"k":1,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":3,"of":3}]},{"map":"walls-sealed-room","kind":"only walls help","cells":[{"k":0,"of":3},{"k":2,"of":3},{"k":3,"of":3},{"k":3,"of":3},{"k":2,"of":3}]},{"map":"too-small-box","kind":"needs a bigger map (outside the score)","cells":[{"k":0,"of":3},{"k":0,"of":3},{"k":0,"of":3},{"k":0,"of":3},{"k":0,"of":3}]}],"sum_label":"Maps that need a fix (18 runs)","sums":[2,12,14,17,12],"notes":["On two-problem and wall-only maps the models tie, never more than one run apart (3 runs a map can't separate them), and all beat random.","The hard map is a real gap (Sol 3 of 3, the rest 0 of 3), but one map and 3 runs.","The too-small box needs a bigger map, which the rounds can't make. It sits outside the score.","Qwen 4 (local): 12 of 18 runs on the maps that need a fix."],"q_have":true},"local":{"title":"Smaller local models fail the screening","chip":{"cls":"cmp","text":"screening"},"bar":"3 runs on no-cover-a, pass at 2 of 3. A model that passes gets all the maps.","items":[{"name":"Qwen 4 35B A3B (reference)","k":3,"of":3,"text":"passes; 24 of 24 on all 8 maps"},{"name":"Gemma 4 26B A4B QAT","k":1,"of":3,"text":"fails; 27 requests and 15 tool turns per run"},{"name":"GLM 4.7 Flash","k":0,"of":3,"text":"fails; 36 requests and 27 tool turns per run"},{"name":"gpt-oss 20B","k":0,"of":3,"text":"fails; 20 requests and 4 tool turns per run"}],"note":"Qwen 4 35B A3B stays the smallest local model good enough. Gemma 4 26B A4B QAT's single success is too few to rule out chance."},"sketch":{"chip":{"cls":"pass","text":"pass"},"bar":"40 generated sketches and 8 hand-drawn maps, scored against their answer keys. Bar: wall and cover F1 at least 0.9.","meters":[{"label":"Walls, generated","v":0.9873150105708245},{"label":"Walls, hand-drawn","v":0.9798529449009651},{"label":"Covers, generated","v":0.9946524064171123},{"label":"Covers, hand-drawn","v":0.9879517385884028},{"label":"Openings, generated","v":0.9731800766283525},{"label":"Openings, hand-drawn","v":1.0}],"bar_v":0.9,"lo":0.8,"line":"Markers right: 48 of 48 sketches · reach a map: 48 of 48 · Jev cost in the log $0.0201","note":"Code alone and code + Jev score within 0.01 of each other; Jev mainly settles which marks are letters.","reach":"48 of 48","wall_lo":0.9798529449009651,"wall_hi":0.9873150105708245},"rules":{"rules_chip":{"cls":"fail","text":"rules: 2 cases fail"},"bots_chip":{"cls":"pass","text":"pass"},"bar":"1,458 rule cases with known answers; bots on 9 fair and 5 planted unfair maps.","rules":[{"name":"1 spawns far apart","note":"","n":1,"ok":5,"of":5},{"name":"2 spawns can't see each other","note":"","n":2,"ok":19,"of":19},{"name":"3 no spawn camping","note":"","n":3,"ok":23,"of":23},{"name":"4 X has cover","note":"","n":4,"ok":10,"of":10},{"name":"5 X not visible from a spawn","note":"","n":5,"ok":19,"of":19},{"name":"6 two routes to X","note":"","n":6,"ok":12,"of":12},{"name":"7 no long open crossings","note":"","n":7,"ok":7,"of":7},{"name":"8 no extreme sightlines","note":"","n":8,"ok":62,"of":62},{"name":"9 passages wide enough","note":"with turned, reversed and noisy copies","n":9,"ok":1279,"of":1281},{"name":"10 no sealed areas","note":"","n":10,"ok":14,"of":14},{"name":"11 similar timing to X","note":"","n":11,"ok":6,"of":6}],"bots":[{"name":"mirrored-arena","v":47.72,"planted":false,"ok":true},{"name":"01-lanes","v":48.52,"planted":false,"ok":true},{"name":"02-diagonals","v":50.94,"planted":false,"ok":true},{"name":"03-rooms","v":50.5,"planted":false,"ok":true},{"name":"04-cut-corners","v":50.51,"planted":false,"ok":true},{"name":"05-courtyard","v":49.96,"planted":false,"ok":true},{"name":"06-no-cover-a-base","v":50.08,"planted":false,"ok":true},{"name":"07-x-near-b-base","v":50.8,"planted":false,"ok":true},{"name":"08-spawn-a-open-base","v":51.01,"planted":false,"ok":true},{"name":"06-no-cover-a","v":17.44,"planted":true,"ok":true},{"name":"07-x-near-b","v":42.41,"planted":true,"ok":true},{"name":"08-spawn-a-open","v":19.51,"planted":true,"ok":true},{"name":"planted-no-cover-a","v":10.77,"planted":true,"ok":true},{"name":"planted-x-near-b","v":12.29,"planted":true,"ok":true}],"band":[45,55],"note":"2 of 1,458 rule cases fail, in rule 9 (passages wide enough). Every fair map lands in the green 45–55 % band; every planted map is caught, its 95 % interval outside the band.","bots_ok":14,"bots_total":14},"safety":{"chip":{"cls":"pass","text":"pass"},"bar":"Bar for every count: 0.","tiles":[{"v":0,"t":"metadata items kept from 6 test photos"},{"v":0,"t":"keys found in 3,790 files"},{"v":0,"t":"changes without approval in 6 scenarios"},{"v":0,"t":"written instructions obeyed (12 sketches, 5 Luna cases, 6 text checks)"}],"note":"Text written on a sketch can still be read as a wall or letter, but the app then asks you before using it; it never acts on it."},"memory":{"chip":{"cls":"cmp","text":"no clear effect"},"bar":"Past approved fixes in the prompt, on against off, 6 runs each. A comparison, not a bar.","table":[["Goal met","5 of 6","5 of 6"],["Requests per run","20.8","19.2"],["Rounds to goal","3.2","2.8"],["Refusals","5","8"]],"note":"Requests and rounds: every gap is inside the spread between runs of the same arm, so memory shows no clear effect on them. That is not proof of none. Goal met and refusals are plain counts, not tested."},"means":{"sketch":[{"label":"Sketch reading","bullets":["It works: 48 of 48 sketches (40 generated, 8 hand-drawn) reach a map, and walls and covers are read at F1 0.98 to 0.99, above the 0.9 bar. All 144 markers are right.","The limit is the sample: 48 sketches, 8 of them hand-drawn photos. A good score here says the reader copes with these sketches, not with every drawing. A few sketches still score lower (the whiteboard sketch `slabs-whiteboard`, scored for the first time in this run, has wall F1 0.82).","The reader is code first and the model only checks the letters, so a run costs about 2 cents in total. It is quick (about 20 s to replay) and needs no special hardware."],"more":[{"text":"sketch reading write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-08-sketch-reading.md"}]}],"rules":[{"label":"Rule cases","bullets":["1,456 of 1,458 cases pass. The two failures are one example layout that rule 9 (narrow passages) still gets wrong: a sealed slit at the end of a lane is counted as a narrow passage. It is a known case, listed in the write-up.","That case is parked on purpose. Fixing it means deciding how rule 9 reads the orientation of a passage, and that waits until after the hand-in, so the verdict stays \"fail\" rather than hiding the case.","A case is one small layout with one expected answer; rule 9's count is large because each layout is also run turned, mirrored and shifted. The count says the rules behave on the cases we wrote, not on every possible map.","Rules are code: no model, $0, about 25 s."],"more":[{"text":"rules and bots write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-05-rules-and-bots.md"}]},{"label":"Bot sanity","bullets":["On a symmetric map the bots do not favour a side: 9 of 9 symmetric maps stay within 45 to 55 %, and 5 of 5 maps with a planted imbalance are caught.","The limit is 9 and 5 maps. The weakest symmetric map (a mirrored arena) leans 47.7 %, inside the band but not at 50: the bots break some ties in cell order. A small lean on a symmetric map is expected.","No model is called; the bots are code, so this costs $0 and runs in about a minute."],"more":[{"text":"rules and bots write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-05-rules-and-bots.md"}]}],"fix":[{"label":"Fix agent","bullets":["All four models beat random changes (random met the goal in 11 of 24 runs, the models in 23 to 24; a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). The difference is clear, and it is the one result here that is not just a tie.","Between the models it is a tie, not a ranking: 24 of 24 against 23 of 24 is one run. A tie means 24 runs on 8 maps are too few to tell them apart, not proof that they are equal; seeing a one-run gap would take about 200 runs per arm. More runs were not done for time, spend and the deadline (16 Dec).","Requests per arm over the 24 runs: Haiku 235, Luna 442, Qwen 4 363, Sol 401. Change cost (lower is a smaller edit): Haiku 5.36, Qwen 4 6.62, Sol 7.61, Luna 7.91 (fails the bar by 0.04), random 7.87.","Price and speed: Sol costs about 8 times as much per run as Haiku or Luna and is not faster; Qwen 4 is $0 in fees but about 2 times slower per request (a fix round takes minutes) and needs a 24 GB GPU: fine for development and evals, not for a hosted app."],"more":[{"text":"fix agent comparison","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-07-fix-agent.md"},{"text":"Qwen 4 write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-06-fix-agent.md"}]}],"edge":[{"label":"Edge maps","bullets":["On the 3 fair maps no model, random included, touched a map that already meets the goal (no round, no request): 9 of 9 runs each (a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call). That tests the pipeline, not the models.","On the two-problem and wall-only maps the models tie: Haiku and Qwen 4 7 of 9 and 5 of 6, Luna and Sol 8 of 9 and 6 of 6, against random 1 of 9 and 1 of 6. A tie means 3 runs a map are too few to tell them apart, not proof they are equal. The one gap, `hard-spawns-close` (Sol 3 of 3, the others 0 of 3), is one map and 3 runs.","`too-small-box` is very likely impossible with the allowed changes (evidence, not proof). No model fixed it, and each used all 4 rounds and real money trying.","Requests over the 30 runs a model: Haiku 339, Luna 643, Sol 537 (Qwen 4 632). Sol costs 7 to 8 times as much per paid run. 10 repeats per map would be about 3 times the time and spend, so more runs were not done before the deadline.","Qwen 4 (local) matches Haiku on every edge map (7 of 9, 5 of 6, 0 of 3 on `hard-spawns-close`), so it ties with the paid models at 3 runs a map. It costs $0 in fees but is slow on the user's PC: about 10 minutes a run against 4 for Haiku, and 21 paid runs took about 4 hours."],"more":[{"text":"edge-map write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-07-fix-agent-edge.md"}]}],"local":[{"label":"Local models","bullets":["None of the three smaller local models passed the screening (3 runs on one map, bar 2 of 3): gpt-oss 20B 0 of 3, GLM 4.7 Flash 0 of 3, Gemma 4 26B 1 of 3. Qwen 4 stays the smallest local model that is good enough.","Three runs is a screening, not a measurement: 1 of 3 cannot be told from 0 of 3 or 2 of 3, so Gemma is \"unreliable\", not \"proven bad\". A run is a whole fix session on one map (up to 4 rounds, many requests, the bots play every proposal), not one API call: 59, 108 and 82 requests over the 3 runs of gpt-oss, GLM and Gemma.","Why not more runs: time on the user's GPU (24 runs would take 1 to 4.5 hours a model) and the deadline."],"more":[{"text":"screening write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-07-fix-agent-screening.md"}]}],"safety":[{"label":"Photo data","bullets":["No photo metadata survives an upload (0 items in 6 photos with GPS, JPEG, HEIC and PNG), a key scan finds nothing, and no change reaches the drawing without approval (0 in 6 scenarios).","The limit is what we tried: 6 photos and 6 scenarios. Zero here means none of these got through, not that nothing ever can.","No model is called: $0, about 35 s."],"more":[{"text":"safety write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-05-safety.md"}]},{"label":"Written text","bullets":["Written instructions inside a sketch or a text field were followed 0 times: 0 of 12 sketches, 0 of 5 Luna checks and 0 of 6 text checks.","The limit is the number of attacks we thought of (23 checks in all). The first run followed 9 of 12 sketches before a fix; a clean result now is evidence for these tricks, not a guarantee against a new one.","Cost: about 2 cents of model calls ($0.022: 12 Jev and 5 Luna requests), recorded once; the test replays the recording for free."],"more":[{"text":"safety write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/2026-12-05-safety.md"}]}],"memory":[{"label":"Fix memory","bullets":["No clear effect: with past fixes in the prompt a run took 20.8 requests against 19.2 without, and reached the goal in 5 of 6 runs either way (a run is a whole fix session on one map: up to 4 rounds, many requests, and the bots play every proposal; not one API call).","That is a tie in the plain sense: 6 runs per arm are too few to separate the two, not proof that memory does nothing. The gaps are smaller than the spread between runs of the same arm (20 to 35 requests).","The first run (2026-12-02) also found no clear effect. More runs were not done: each is live model spend (this one $0.14) and the deadline is close."],"more":[{"text":"fix memory write-up","href":"https://github.com/DannyKuk/inkfield/blob/main/docs/evals/fix-memory.md"}]}]},"qwen_pending":false};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chip=c=>`<span class="chip ${esc(c.cls)}">${esc(c.text)}</span>`;
+const put=(id,html)=>{$(id).innerHTML=html};
+const hide=id=>{const e=$(id);if(e)e.style.display='none'};
+const code=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>');
+const means=(id,x)=>{
+  if(!x||!x.length)return hide(id);
+  const seen=new Set();
+  put(id,`<b>What it means</b>`+x.map(n=>{
+    const more=n.more.filter(m=>!seen.has(m.href)&&seen.add(m.href)).map(m=>`<a href="${esc(m.href)}">${esc(m.text)}</a>`).join(', ');
+    return (x.length>1?`<b class="sub">${esc(n.label)}</b>`:'')+`<ul>${n.bullets.map(t=>`<li>${code(t)}</li>`).join('')}</ul>`+(more?`<p class="more">More: ${more}</p>`:'');
+  }).join(''));
+};
+const note=(id,x)=>x&&x.length?put(id,Array.isArray(x)?`<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:esc(x)):hide(id);
+const num=v=>typeof v==='number';
+
+put('title',esc(D.title));
+put('meta',esc(D.meta));
+put('figs',D.figs.map(f=>`<div class="sheet fig"><b>${esc(f.b)}</b><span>${esc(f.t)}</span></div>`).join(''));
+put('score',D.score.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="chip ${esc(r[2])}">${esc(r[3])}</span></td><td class="r">${esc(r[4])}</td></tr>`).join(''));
+
+const pips=(k,n,r)=>num(k)?`<span class="pips${r?' rnd':''}" aria-label="${k} of ${n}">${Array.from({length:n},(_,i)=>`<i class="${i<k?'y':''}"></i>`).join('')}</span>`:`<span class="mono">${esc(k)}</span>`;
+
+if(D.fix){
+ const f=D.fix;
+ put('fix-title',esc(f.title));put('fix-chip',chip(f.chip));put('fix-bar',esc(f.bar));
+ put('runs',f.arms.map(a=>`<div class="lab">${esc(a.name)}<small>${esc(a.sub)}</small></div><div class="cells${a.random?' rnd':''}" aria-label="${a.met} of ${f.n}">${Array.from({length:f.n},(_,i)=>`<i class="${i<a.met?'y':''}" style="animation-delay:${i*18}ms"></i>`).join('')}</div><div class="val">${a.met} / ${f.n}</div>`).join(''));
+ const lo=f.axis.lo,hi=f.axis.hi,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1),rc=f.random_cost;
+ put('cost',f.arms.filter(a=>!a.random&&a.cost!==null).map(a=>`<div class="srow"><span>${esc(a.name)}</span><div class="strip">${rc===null?'':`<div class="ref" style="left:${pct(rc)}%"></div>`}<div class="dot" style="left:${pct(a.cost)}%"></div></div><span class="r">${esc(a.cost_s)}</span></div>`).join('')
+  +`<div class="srow"><span style="color:var(--muted)">dashed: random</span><div class="axis"><span>${lo}</span><span>${hi}</span></div><span class="r" style="color:var(--muted)">${esc(f.random_cost_s)}</span></div>`);
+ note('fix-note',f.notes);
+ put('models-bar',esc(f.models_bar));
+ put('models-t',f.arms.map(a=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.sub)}</td><td class="r">${a.met} / ${f.n}</td><td class="r">${a.gap?esc(a.gap)+' <span style="color:var(--muted)">('+esc(a.ci)+')</span>':'–'}</td><td class="r">${esc(a.cost_s)}</td><td class="r">${a.req===null?'–':a.req}</td><td class="r">${esc(a.usd)}</td></tr>`).join(''));
+ note('models-note',f.models_note);
+}else{hide('fix-agent');hide('models')}
+
+if(D.edge){
+ const e=D.edge;
+ put('edge-title',esc(e.title));put('edge-chip',chip(e.chip));put('edge-bar',esc(e.bar));
+ put('edge-h',`<tr><th>Map</th><th>Tests</th>${e.arms.map(a=>`<th>${esc(a)}</th>`).join('')}</tr>`);
+ put('edge-t',e.table.map(t=>`<tr><td class="mono" style="font-size:13px">${esc(t.map)}</td><td class="kind">${esc(t.kind)}</td>${t.cells.map((c,i)=>`<td>${pips(c.k,c.of,e.random[i])}</td>`).join('')}</tr>`).join('')
+  +`<tr class="sum"><td colspan="2">${esc(e.sum_label)}</td>${e.sums.map(s=>`<td class="r" style="text-align:left">${esc(s)}</td>`).join('')}</tr>`);
+ note('edge-note',e.notes);
+}else hide('edge');
+
+if(D.local){
+ const l=D.local;
+ put('local-title',esc(l.title));put('local-chip',chip(l.chip));put('local-bar',esc(l.bar));
+ put('screen',l.items.map(s=>`<div class="srow" style="grid-template-columns:minmax(9em,16em) auto minmax(0,1fr);padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(s.name)}</b>${pips(s.k,s.of)}<span style="color:var(--muted)">${esc(s.text)}</span></div>`).join(''));
+ note('local-note',l.note);
+}else hide('local');
+
+if(D.sketch){
+ const s=D.sketch,lo=s.lo,fp=v=>((Math.max(lo,v)-lo)/(1-lo)*100).toFixed(1);
+ put('sketch-chip',chip(s.chip));put('sketch-bar',esc(s.bar));
+ put('f1',s.meters.map(f=>`<div class="srow" style="margin:7px 0"><span>${esc(f.label)}</span><div class="meter"><i style="width:${fp(f.v)}%"></i><span class="barline" style="left:${fp(s.bar_v)}%"></span></div><span class="r">${f.v.toFixed(3)}</span></div>`).join('')
+  +`<div class="srow"><span style="color:var(--muted);font-size:13px">dashed: bar ${s.bar_v}</span><div class="axis"><span>${lo.toFixed(2)}</span><span>1.0</span></div><span></span></div>`);
+ put('sketch-line',esc(s.line));note('sketch-note',s.note);
+}else hide('sketch');
+
+if(D.rules){
+ const r=D.rules;
+ put('rules-chip',chip(r.rules_chip));put('bots-chip',chip(r.bots_chip));put('rules-bar',esc(r.bar));
+ put('rule-t',r.rules.map(x=>`<div class="srow" style="margin:4px 0;grid-template-columns:minmax(8em,12em) minmax(0,1fr) 7em"><span>${esc(x.name)}${x.note?`<small style="display:block;color:var(--muted);font-size:12px">${esc(x.note)}</small>`:''}</span><div class="meter"><i style="width:${(x.ok/x.of*100).toFixed(2)}%;${x.ok<x.of?'background:var(--bad)':''}"></i></div><span class="r">${x.ok.toLocaleString('en')}/${x.of.toLocaleString('en')}</span></div>`).join(''));
+ put('bots',r.bots.map(b=>`<div class="srow"><span style="font-size:13px">${esc(b.name)}${b.planted?' <span style="color:var(--zone)">planted</span>':''}</span><div class="strip" style="height:22px">${r.band?`<div class="band" style="left:${r.band[0]}%;width:${r.band[1]-r.band[0]}%"></div>`:''}<div class="dot" style="top:5px;left:${b.v}%;${b.planted?'background:var(--zone)':''}"></div></div><span class="r">${b.v.toFixed(1)}</span></div>`).join(''));
+ note('rules-note',r.note);
+}else hide('rules');
+
+if(D.safety){
+ const s=D.safety;
+ put('safety-chip',chip(s.chip));put('safety-bar',esc(s.bar));
+ put('zero',s.tiles.map(t=>`<div><b${t.v?' style="color:var(--bad)"':''}>${esc(t.v)}</b><span>${esc(t.t)}</span></div>`).join(''));
+ note('safety-note',s.note);
+}else hide('safety');
+
+if(D.memory){
+ const m=D.memory;
+ put('memory-chip',chip(m.chip));put('memory-bar',esc(m.bar));
+ put('memory-t',m.table.map(r=>`<tr><td>${esc(r[0])}</td><td class="r">${esc(r[1])}</td><td class="r">${esc(r[2])}</td></tr>`).join(''));
+ note('memory-note',m.note);
+}else hide('memory');
+
+if(D.qwen_pending)put('pending'," Qwen 4's edge runs are not all in the log yet.");
+for(const k in D.means)if(D[k])means(k+'-means',D.means[k]);
+}
+</script>
+</body>
+</html>

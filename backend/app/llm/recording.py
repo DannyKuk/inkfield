@@ -77,8 +77,10 @@ def pixel_digest(png: bytes) -> str:
     """Hash of a PNG's decoded pixels (mode, size, data), whatever compressed it."""
     with Image.open(io.BytesIO(png)) as image:
         image.load()
-        head = f"{image.mode}|{image.width}x{image.height}|{image.getpalette()}|".encode()
-        return hashlib.sha256(head + image.tobytes()).hexdigest()
+        head = f"{image.mode}|{image.width}x{image.height}|{image.getpalette()}|"
+        if (alpha := image.info.get("transparency")) is not None:  # tRNS changes how it looks
+            head += f"t={alpha!r}|"
+        return hashlib.sha256(head.encode() + image.tobytes()).hexdigest()
 
 
 @lru_cache(maxsize=512)

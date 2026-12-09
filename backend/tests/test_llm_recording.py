@@ -194,6 +194,13 @@ def test_the_key_sees_a_changed_pixel_or_size():
     assert len({request_key({"u": png_url(i)}) for i in (picture, moved, smaller)}) == 3
 
 
+def test_the_key_sees_a_transparent_colour():
+    picture = cutout().convert("RGB")
+    plain = png_url(picture)
+    see_through = png_url(picture, transparency=(255, 255, 255))
+    assert request_key({"u": plain}) != request_key({"u": see_through})
+
+
 def test_a_recording_replays_with_its_image_compressed_differently():
     path = next((FIXTURES / "recorded" / "typesafe__jev-1.14").glob("*.json"))
     record = json.loads(path.read_text())

@@ -1,11 +1,10 @@
 """Letter cutouts as Jev requests; `python -m tests.jev_letters` rebuilds their recordings."""
 
-import hashlib
 import json
 from pathlib import Path
 
 from app.llm.decision import Choice, Picture, build_request
-from app.llm.recording import Cassette
+from app.llm.recording import Cassette, pixel_digest
 from app.settings import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -25,7 +24,7 @@ def letters_request(sketch: str):
     for part in request["state"]:
         if isinstance(part, dict):
             png = Picture.from_bytes((JEV / "cutouts" / f"{next(names)}.png").read_bytes())
-            assert hashlib.sha256(png.png).hexdigest() == part["image_sha256"], "padding changed"
+            assert pixel_digest(png.png) == part["image_sha256"], "padding changed"
             part = png
         state.append(part)
     questions = {

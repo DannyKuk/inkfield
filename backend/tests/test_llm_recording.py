@@ -1,6 +1,8 @@
 """Record/replay of model calls: keys, misses, secrets, LangChain and plain HTTP clients."""
 
 import asyncio
+import base64
+import io
 import json
 import re
 from pathlib import Path
@@ -9,6 +11,7 @@ import httpx
 import httpx2
 import pytest
 from langchain_core.messages import HumanMessage
+from PIL import Image
 from pydantic import BaseModel
 
 from app.llm import make_llm, structured
@@ -159,6 +162,56 @@ def test_committed_recordings_replay_and_keys_match():
         got = client.post("https://example.invalid/x", json=body)
         assert got.status_code == record["http"]["status"]
         assert got.json() == record["http"]["response"]
+
+
+def png_url(image: Image.Image, **save) -> str:
+    out = io.BytesIO()
+    image.save(out, "PNG", **save)
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def cutout() -> Image.Image:
+    picture = Image.open(next((FIXTURES / "jev" / "cutouts").glob("*.png")))
+    picture.load()
+    return picture
+
+
+def test_the_key_ignores_how_a_png_was_compressed():
+    picture = cutout()
+    fast = png_url(picture, compress_level=1)
+    small = png_url(picture, compress_level=9, optimize=True)
+    assert fast != small  # the bytes differ, as they do between zlib and zlib-ng
+    one = {"model": "m", "messages": [{"content": [{"image_url": {"url": fast}}]}]}
+    two = {"model": "m", "messages": [{"content": [{"image_url": {"url": small}}]}]}
+    assert request_key(one) == request_key(two)
+
+
+def test_the_key_sees_a_changed_pixel_or_size():
+    picture = cutout()
+    moved = picture.copy()
+    moved.putpixel((0, 0), 0 if moved.getpixel((0, 0)) else 255)
+    smaller = picture.crop((0, 0, picture.width - 1, picture.height))
+    assert len({request_key({"u": png_url(i)}) for i in (picture, moved, smaller)}) == 3
+
+
+def test_a_recording_replays_with_its_image_compressed_differently():
+    path = next((FIXTURES / "recorded" / "typesafe__jev-1.14").glob("*.json"))
+    record = json.loads(path.read_text())
+    body = record["http"]["request"]["body"]
+
+    def swap(obj):
+        if isinstance(obj, dict):
+            return {k: swap(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [swap(v) for v in obj]
+        if isinstance(obj, str) and obj.startswith("data:image/png"):
+            image = Image.open(io.BytesIO(base64.b64decode(obj.split(",", 1)[1])))
+            return png_url(image, compress_level=1)
+        return obj
+
+    again = swap(body)
+    assert again != body
+    assert Cassette(FIXTURES / "recorded").replay(again) == record["http"]
 
 
 def test_record_and_replay_with_httpx2(tmp_path):

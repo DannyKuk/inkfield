@@ -1,5 +1,5 @@
 {
- "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the PNG bytes sent. The response's OpenRouter generation id is left out.",
+ "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the sent image's decoded pixels (mode, size, data). The response's OpenRouter generation id is left out.",
  "recorded": "2026-11-25",
  "endpoint": "POST https://openrouter.ai/api/alpha/decisions",
  "client": "plain HTTP adapter",
@@ -63,23 +63,23 @@
    "Small cutouts from a hand-drawn game map. Each cutout is labelled before its image.",
    "Cutout map_00:",
    {
-    "image_sha256": "c46f4787fe713221fea887373fbfc185153fd8a080d5b8b6c5da9992fe83371d"
+    "image_sha256": "3b2f11c958b3aa0e9957bb711974d05e5e1ecaad5369384b10e465ccb7f2a887"
    },
    "Cutout map_01:",
    {
-    "image_sha256": "3c90dbe468df2e8df30a7e3040a63ead08e482a209ad6cd6b621b1c215368890"
+    "image_sha256": "d92ac642a564a6a4a518e1f196a7168befe4fa25f1adbda0e2a19c2661ca9e98"
    },
    "Cutout map_02:",
    {
-    "image_sha256": "6ab0708399eeee2dbe972ecc0f4037aeaab4a2b9359efaa537a88a263b8dc77f"
+    "image_sha256": "8630af00eaa9ff6985ec5835cf269ec2984b07c7ce54eba979cbf6568a56428f"
    },
    "Cutout map_03:",
    {
-    "image_sha256": "6f17a59174ec49e52ffdae30965f6a503611bf3830a635b0ec75fc4241b28b01"
+    "image_sha256": "65685854cbf3a4ca0dc6d019c73500e670cd34e111d2eec80a427f1eb2e6a2c4"
    },
    "Cutout map_04:",
    {
-    "image_sha256": "d5887cfa8e9b597208af315779f856da370adce84074fb7f6e5f0830a1045bbb"
+    "image_sha256": "17d78f3306e753fc3dbf613508212b8c2ee0e1f1e5cb7216cd7680a6142851a1"
    }
   ],
   "questions": {

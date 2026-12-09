@@ -1,5 +1,5 @@
 {
- "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the PNG bytes sent. The response's OpenRouter generation id is left out.",
+ "about": "Recorded Jev answer (plain HTTP adapter) for the letter cutouts of one sample sketch, issue #4. Images are not inlined: each is cutouts/<name>.png next to this file (cut from the sample at box_px = [x, y, w, h] by docs/spikes/2026-11-sketch3d/jev_crops.py), fitted and padded to a 512x512 PNG before sending; image_sha256 is the hash of the sent image's decoded pixels (mode, size, data). The response's OpenRouter generation id is left out.",
  "recorded": "2026-11-25",
  "endpoint": "POST https://openrouter.ai/api/alpha/decisions",
  "client": "plain HTTP adapter",
@@ -243,95 +243,95 @@
    "Small cutouts from a hand-drawn game map. Each cutout is labelled before its image.",
    "Cutout tua_00:",
    {
-    "image_sha256": "c3d5e944e9d397e3ba6d868a200f73e687f5f892c50bef12b422460a256d43f0"
+    "image_sha256": "da87c480e6d7aaeda1c4025ca1c5197060178fd1304fc4bde7a43374a5fb54d4"
    },
    "Cutout tua_01:",
    {
-    "image_sha256": "5a12ce348da21548848e90e53bc113e95f0033be0792a5f384a6722c47794d99"
+    "image_sha256": "ee3ac67ae735d59cc0de2f95a896c41dc0333b491c1611734858988b60c844fa"
    },
    "Cutout tua_02:",
    {
-    "image_sha256": "b6d10cc6e31c34332938088fd5048ae4ebca214dd0503b11463729f6cec2bc5c"
+    "image_sha256": "88a8a6ac65a49ad5040e5bbe1e80e604fb279fe5248a09bcba0a2cccc80fdd97"
    },
    "Cutout tua_03:",
    {
-    "image_sha256": "ed54cfa89e98e57ea0fd761c6d8a0eda797225d8a7245896079ba921c045c534"
+    "image_sha256": "05058889fb877c8ba01ffec1259247ebfd0c4de666f2be754c9871d32df78237"
    },
    "Cutout tua_04:",
    {
-    "image_sha256": "bedc179bd7d0b29a3d1085d8b2083b42831ce6580afae29dd55419cb8de75f4e"
+    "image_sha256": "8d673170cb1978b87c7e527d9b912a441cad2f513b7bbf3b4b6600ffe152bf78"
    },
    "Cutout tua_05:",
    {
-    "image_sha256": "2b64314bd03752fa73d2cadf265443163eaa240adb2d4009e20a4ba1454f907e"
+    "image_sha256": "bb1cc449428ac903078e8600595bf9608b07fa8f528ce8067af4c454069e2920"
    },
    "Cutout tua_06:",
    {
-    "image_sha256": "33737927cb165a163d14d001507655cc99166c949a7691175607d677b907f985"
+    "image_sha256": "731e1bee17f907848ea8686cf57ce87fe83632059c3cf951d7152cb460f266c9"
    },
    "Cutout tua_07:",
    {
-    "image_sha256": "1845a9fa901d4413c93e72c94580bccae38fd78ed326164a081b6631a53e9cb0"
+    "image_sha256": "3926dcbc46ccf83aceb7ea659b9329fd08b0a29641c2298a516ff5723276afe1"
    },
    "Cutout tua_08:",
    {
-    "image_sha256": "8933a60a1d7a2948e486305dd6c5408742ad8e135d0600519e879d7c365dd0be"
+    "image_sha256": "c11fca324583522640a790a9e45c4038a9c6af30e589f37e3e470e6b28491fd0"
    },
    "Cutout tua_09:",
    {
-    "image_sha256": "c296e83398c0c074fb3c2814c8ddceca0da0119024355fd90ac4c0bb5180afe0"
+    "image_sha256": "76a1bb9d9dca991ad429792dbfcf2e909fd5a4f4dbc979c7156a7f2033d224e7"
    },
    "Cutout tua_10:",
    {
-    "image_sha256": "a026bbe679738443cc2d572d0dcfe133ab2e88f520fb759cbaaf6ac2451c5352"
+    "image_sha256": "67ed34c36b7c0f7d7d0a62a67f77d5006230c26283b35c41518e6712c996a467"
    },
    "Cutout tua_11:",
    {
-    "image_sha256": "5782368d58bd17fe6abcf2d4e00f5ce8085cddee497f305e24012da1a6521ddd"
+    "image_sha256": "3280606f8ce2703ec3bf967e3c3cc32af1f0fde9b3204d963504854a9ba75eba"
    },
    "Cutout tua_12:",
    {
-    "image_sha256": "afb10f0fcb68312063a37f1f601f6dcb935eee7a42b08baab32f103bf85d9198"
+    "image_sha256": "e52ae0e44efc34e10664aa923df27ea6a0afed71112c478dd3290bf8f752c1b1"
    },
    "Cutout tua_13:",
    {
-    "image_sha256": "e3eef674cd73a90490b43001310a6f19a2b3a61ce70ab0b7c5163ba16b9711c8"
+    "image_sha256": "539f11070ec10ad6dbe101aeab828f4c123473275a09cf4b1036d8a31b47fc7a"
    },
    "Cutout tua_14:",
    {
-    "image_sha256": "bc8fb30a4a8e37ffa67c47d7af7d8c771b9c83b99522d66faae775f1bcd3c0d5"
+    "image_sha256": "d5fd520cf9899ded7079b8d93a11cf1b352d9baaa6aa0dc5e9bd8ba38aa1eb38"
    },
    "Cutout tua_15:",
    {
-    "image_sha256": "7ecce246735d657f8cbf687ceb520a032b97ed0507d1b88c2b601b56e6ba695b"
+    "image_sha256": "3afa1df7829e50213a6663ece2cce0100fa3ba0e8112a43ce3edfb8228e599dc"
    },
    "Cutout tua_16:",
    {
-    "image_sha256": "a7148785dd70646e55f0f174c7b481368d6ebe0b304b09aa28d78c305cfbf09a"
+    "image_sha256": "b9d7a757d1061a234dc58a78aaf3d12ec2d6dd033bdaa0c0867d6887a5e2a20e"
    },
    "Cutout tua_17:",
    {
-    "image_sha256": "ea47fe6230ab03fcc449f56d5b0e25fd6504eb56bb631d0d31d86125d4b37cb2"
+    "image_sha256": "5c1e666225f6810df7ffbbc1c2cf493a6bbc8dbc8dcc60a45e06123deb21a152"
    },
    "Cutout tua_18:",
    {
-    "image_sha256": "29f1792341b455f7f9fc86dd25693f72a0b8c1ea76e8a3fc8a777ff291146e59"
+    "image_sha256": "59e9f3c71b0ae50ba40ddefea3ebcdd92489b63ab8b02aba5e983c3cd99b6704"
    },
    "Cutout tua_19:",
    {
-    "image_sha256": "e7c768efdd27d0e0d392d7f9fa200dc0a9c9b45b7cca95df233962cb18a84d2e"
+    "image_sha256": "5467cfe9ef215a674ab56c0b5650426e4b7580ba64e418d57d7de4b5e87d2f40"
    },
    "Cutout tua_20:",
    {
-    "image_sha256": "22e27190b60414b000142c854a5e96cc895d6b4c7785d0cd0adaad34db1ae3ed"
+    "image_sha256": "caa8c066d78d8cc687a27042d968e6447432b5fd979816713ca7b3b9cd6c2620"
    },
    "Cutout tua_21:",
    {
-    "image_sha256": "fb030b2ac99ab6fa3c1722bfe3bd23366648928b27c56a0bc746ddf5631d3091"
+    "image_sha256": "a6aad06ea3c07be92eace968d163115ceb95a4355457f86484ced7e46b3eb4e5"
    },
    "Cutout tua_22:",
    {
-    "image_sha256": "1805f053849a2ed3147287b3406d8d18035ae98e136b13c75187098d069fc00b"
+    "image_sha256": "bb858d0fec34e8353bbadff5125f572df85ab1360dd9950f66297dfb26af3a94"
    }
   ],
   "questions": {

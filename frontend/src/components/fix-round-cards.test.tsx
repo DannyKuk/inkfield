@@ -592,9 +592,9 @@ test("a card that fixes no rule says what it improves, from the server's text", 
 const kinds = (root: ParentNode, name: string) => root.querySelectorAll(`[data-kind="${name}"]`);
 
 test("a moved spawn: before rings the old spot, after outlines it with an arrow and rings the new one", () => {
-  const { before, after } = round1.options[0];
-  const [fromX, fromY] = before.markers.spawn_b;
-  const [toX] = after.markers.spawn_b;
+  const { before, after } = round1.options[1];
+  const [fromX, fromY] = before.markers.spawn_a;
+  const [toX] = after.markers.spawn_a;
   const { container } = render(
     <>
       <ChangeMap view="before" before={before} after={after} />
@@ -614,6 +614,36 @@ test("a moved spawn: before rings the old spot, after outlines it with an arrow 
   expect(kinds(laterMap, "ghost-marker")[0].querySelector("text")).toBeNull(); // no second letter
   expect(kinds(laterMap, "move-arrow")).toHaveLength(1);
   expect(kinds(later, "change-ring")[0]).toHaveAttribute("cx", String(toX));
+});
+
+test("a move shorter than the marker shows the outline alone, with no arrow", () => {
+  const { before, after } = round1.options[0];
+  const [x, y] = before.markers.spawn_b;
+  const nudged = { ...before, markers: { ...before.markers, spawn_b: [x + 0.4, y] as [number, number] } };
+  const { container } = render(<ChangeMap view="after" before={before} after={nudged} />);
+  expect(kinds(container, "ghost-marker")).toHaveLength(1);
+  expect(kinds(container, "move-arrow")).toHaveLength(0);
+});
+
+test("a walk label covers no marker, in Now and After", () => {
+  const { before, after } = round1.options[0];
+  for (const view of ["before", "after"] as const) {
+    const lanes = cardLanes({ id: "move_spawn_b", fixes: [11] }, WALKS, null).filter((lane) => (lane.phase ?? "now") === (view === "after" ? "after" : "now"));
+    const { container } = render(<ChangeMap view={view} before={before} after={after} lanes={lanes} />);
+    const layout = view === "before" ? before : after;
+    const r = Math.max(...layout.size_m) / 33;
+    const labels = Array.from(kinds(container, "walk-label"));
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      const [x, y] = [Number(label.getAttribute("x")), Number(label.getAttribute("y"))];
+      const [halfW, halfH] = [label.textContent!.length * Math.max(...layout.size_m) * 0.01, Math.max(...layout.size_m) / 50];
+      for (const [mx, my] of Object.values(layout.markers) as [number, number][]) {
+        const gap = Math.hypot(mx - Math.min(Math.max(mx, x - halfW), x + halfW), my - Math.min(Math.max(my, y - halfH), y + halfH));
+        expect(gap).toBeGreaterThan(r);
+      }
+    }
+    cleanup();
+  }
 });
 
 const WALKS: FixRoundQuestion["lanes"] = [
@@ -640,7 +670,7 @@ test("a card that evens out the walks leads with one plain line and draws the la
   expect(within(cards()[1]).queryByTestId("card-effect")).not.toBeInTheDocument();
 });
 
-test("the walks and the old spot sit under the markers, so no letter is crossed", () => {
+test("the walks sit under the markers so no letter is crossed, and the old spot and its arrow over them", () => {
   const { before, after } = round1.options[0];
   const lanes = cardLanes({ id: "move_spawn_b", fixes: [11] }, WALKS, null);
   const { container } = render(<ChangeMap view="after" before={before} after={after} lanes={lanes} />);

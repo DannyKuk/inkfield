@@ -19,6 +19,7 @@ import {
   diffLayouts,
   killsText,
   laneCaptions,
+  labelSpot,
   pointAlong,
   walkEffect,
   walkLabel,
@@ -215,6 +216,19 @@ test("a point along a bent line", () => {
   expect(pointAlong(line, 1)).toEqual([10, 10]);
 });
 
+test("a label moves along its walk off a marker and off the label already placed", () => {
+  const line: [number, number][] = [[0, 10], [40, 10]];
+  const free = labelSpot(line, "A 31.2 m, 6.2 s", 2, -1, [], [], [40, 20]);
+  expect(free.at).toEqual([20, 8.2]); // halfway, above, with nothing in the way
+  const marker = { at: [20, 8] as [number, number], radius: 3 };
+  const moved = labelSpot(line, "A 31.2 m, 6.2 s", 2, -1, [marker], [], [40, 20]);
+  expect(moved.at).not.toEqual(free.at);
+  const clear = Math.hypot(20 - Math.min(Math.max(20, moved.box[0]), moved.box[2]), 8 - Math.min(Math.max(8, moved.box[1]), moved.box[3]));
+  expect(clear).toBeGreaterThanOrEqual(3);
+  const second = labelSpot(line, "B 40.6 m, 8.1 s", 2, -1, [], [free.box], [40, 20]);
+  expect(second.box[0] >= free.box[2] || second.box[2] <= free.box[0] || second.box[1] >= free.box[3] || second.box[3] <= free.box[1]).toBe(true);
+});
+
 test("the effect line says who now reaches X about as fast as the other, with the gap before and after", () => {
   const lanes = [walk("A", 6.2), walk("B", 8.1), walk("A", 6.2, "after"), walk("B", 6.4, "after")];
   expect(walkEffect(lanes)).toBe("B now reaches X about as fast as A: the walks were 1.9 s apart, now 0.2 s.");
@@ -222,6 +236,22 @@ test("the effect line says who now reaches X about as fast as the other, with th
   expect(walkEffect(flipped)).toMatch(/^A now reaches X about as fast as B/);
   expect(walkEffect([walk("A", 6.2), walk("B", 8.1)])).toBeNull(); // no walks after
   expect(walkEffect([])).toBeNull();
+});
+
+test("the effect line names the spawn the card moved, also when it is the faster one", () => {
+  const fastMoves = [walk("A", 5.9), walk("B", 5.1), walk("A", 5.9, "after"), walk("B", 5.7, "after")];
+  expect(walkEffect(fastMoves)).toBe("B now reaches X about as fast as A: the walks were 0.8 s apart, now 0.2 s.");
+  const both = [walk("A", 8.1), walk("B", 6.2), walk("A", 6.6, "after"), walk("B", 6.4, "after")];
+  expect(walkEffect(both)).toMatch(/^A now reaches X about as fast as B/); // both moved: the slower one
+});
+
+test("the effect line gives both times when the gap grew or stayed large, and nothing when they were equal", () => {
+  const grew = [walk("A", 5.9), walk("B", 4.9), walk("A", 5.9, "after"), walk("B", 4.4, "after")];
+  expect(walkEffect(grew)).toBe("B now reaches X in 4.4 s (was 4.9 s) and A in 5.9 s: the walks were 1.0 s apart, now 1.5 s.");
+  expect(walkEffect(grew)).not.toMatch(/about as fast/);
+  const shrankNotClose = [walk("A", 9), walk("B", 5), walk("A", 7, "after"), walk("B", 5, "after")];
+  expect(walkEffect(shrankNotClose)).toBe("A now reaches X in 7.0 s (was 9.0 s) and B in 5.0 s: the walks were 4.0 s apart, now 2.0 s.");
+  expect(walkEffect([walk("A", 6), walk("B", 6), walk("A", 6, "after"), walk("B", 7, "after")])).toBeNull(); // equal now
 });
 
 const side = (rate: number | null) => ({ a_win_rate: rate, a_win_ci95: null });

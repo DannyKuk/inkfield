@@ -224,11 +224,53 @@ export function pointAlong(points: readonly Point[], share: number): Point {
   return points[0];
 }
 
-const seconds = (n: number) => `${n.toFixed(1)} s`;
+export type Keepout = { at: Point; radius: number };
+export type Box = readonly [x0: number, y0: number, x1: number, y1: number];
+
+const gapToBox = ([x, y]: Point, [x0, y0, x1, y1]: Box) => Math.hypot(x - Math.min(Math.max(x, x0), x1), y - Math.min(Math.max(y, y0), y1));
+const boxesMeet = (p: Box, q: Box) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
 
 /**
- * The effect of a card that evens out the walks, in one plain line: the spawn that reached X later
- * now reaches it about as fast as the other. Null without both spawns' times now and after.
+ * Where a walk's label goes: along the walk, on `side` (1 below, -1 above) of it first, at the first
+ * spot that is on the map and covers no marker circle and no placed label; else the least bad one.
+ */
+export function labelSpot(
+  points: readonly Point[],
+  text: string,
+  size: number,
+  side: 1 | -1,
+  keepouts: readonly Keepout[],
+  placed: readonly Box[],
+  bounds: Point,
+): { at: Point; box: Box } {
+  const [halfW, halfH] = [text.length * size * 0.3, size * 0.6];
+  let best: { at: Point; box: Box; cost: number } | null = null;
+  for (const rise of [0.9, 1.8]) {
+    for (const share of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      for (const s of [side, -side]) {
+        const [px, py] = pointAlong(points, share);
+        const at: Point = [px, py + s * size * rise];
+        const box: Box = [at[0] - halfW, at[1] - halfH, at[0] + halfW, at[1] + halfH];
+        const off = Math.max(0, -box[0], -box[1], box[2] - bounds[0], box[3] - bounds[1]);
+        const hit = keepouts.reduce((worst, k) => Math.max(worst, k.radius - gapToBox(k.at, box)), 0);
+        const cost = off + hit + placed.filter((other) => boxesMeet(box, other)).length * size;
+        if (cost === 0) return { at, box };
+        if (!best || cost < best.cost) best = { at, box, cost };
+      }
+    }
+  }
+  return best!;
+}
+
+const seconds = (n: number) => `${n.toFixed(1)} s`;
+const timeOf = (t: { a: number; b: number }, spawn: "A" | "B") => (spawn === "A" ? t.a : t.b);
+
+const SAME_S = 0.05; // a walk time that moved less than this did not move
+const CLOSE_S = 0.5; // walks this close read as about as fast
+
+/**
+ * The effect of a card on the walks to X, in one plain line about the spawn whose walk changed (the one
+ * slower before, when both did). Null without both spawns' times now and after, or when they were equal now.
  */
 export function walkEffect(lanes: readonly Lane[]): string | null {
   const times = (phase: "now" | "after") => {
@@ -240,9 +282,14 @@ export function walkEffect(lanes: readonly Lane[]): string | null {
   const now = times("now");
   const after = times("after");
   if (!now || !after || now.a === now.b) return null;
-  const [slow, fast] = now.a > now.b ? ["A", "B"] : ["B", "A"];
+  const moved = (["A", "B"] as const).filter((s) => Math.abs(timeOf(after, s) - timeOf(now, s)) > SAME_S);
+  const who = moved.length === 1 ? moved[0] : now.a > now.b ? "A" : "B";
+  const other = who === "A" ? "B" : "A";
+  const gapNow = Math.abs(now.a - now.b);
   const gap = Math.abs(after.a - after.b);
-  return `${slow} now reaches X about as fast as ${fast}: the walks were ${seconds(Math.abs(now.a - now.b))} apart, now ${seconds(gap)}.`;
+  const apart = `the walks were ${seconds(gapNow)} apart, now ${seconds(gap)}`;
+  if (gap < gapNow && gap <= CLOSE_S) return `${who} now reaches X about as fast as ${other}: ${apart}.`;
+  return `${who} now reaches X in ${seconds(timeOf(after, who))} (was ${seconds(timeOf(now, who))}) and ${other} in ${seconds(timeOf(after, other))}: ${apart}.`;
 }
 
 // Enough digits that a share just out of the band never reads as 55.0%.

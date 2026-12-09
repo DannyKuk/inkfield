@@ -5,7 +5,7 @@ import { WALL_M } from "@/components/map-shapes";
 import { RemovedCover, RemovedWall } from "@/components/removed-shapes";
 import type { FixAction, Point } from "@/lib/api";
 import type { Layout } from "@/lib/layout";
-import { diffLayouts, lanesOf, pointAlong, removedPieces, uncoveredParts, walkLabel, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
+import { diffLayouts, labelSpot, lanesOf, pointAlong, removedPieces, uncoveredParts, walkLabel, type Box, type Keepout, type Lane, type LayoutDiff, type MarkerKey } from "@/lib/fix-round";
 
 const pointsAttr = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
 const OUTLINE = "stroke-change";
@@ -42,6 +42,8 @@ export function ChangeMap({
           diff={diff}
           unit={unit}
           lanes={shown}
+          markers={markers}
+          bounds={layout.size_m}
           goneCovers={removedPieces(before, after, actions).covers}
         />
       }
@@ -100,7 +102,7 @@ function OldSpot({ marker, from, to, unit }: { marker: MarkerKey; from: Point; t
   const [dx, dy] = far > 0 ? [(tx - fx) / far, (ty - fy) / far] : [0, 0];
   // The head points at the new marker and stops at its edge, so it never crosses the letter.
   const tip: Point = [tx - dx * r * 1.05, ty - dy * r * 1.05];
-  const reach = Math.max(far - r * 1.05, 0);
+  const reach = Math.max(far - r * 1.05, 0); // too short a move shows the outline alone
   const head = Math.min(r * 0.7, reach * 0.6);
   const base: Point = [tip[0] - dx * head, tip[1] - dy * head];
   const side: Point = [-dy * head * 0.6, dx * head * 0.6];
@@ -112,7 +114,7 @@ function OldSpot({ marker, from, to, unit }: { marker: MarkerKey; from: Point; t
       ) : (
         <circle cx={fx} cy={fy} r={ring} strokeWidth={line} strokeDasharray={dash} className="fill-none" />
       )}
-      {far > 0 && (
+      {reach >= r * 0.5 && (
         <g data-kind="move-arrow">
           <line x1={fx} y1={fy} x2={base[0]} y2={base[1]} strokeWidth={line} strokeLinecap="round" />
           <polygon
@@ -132,12 +134,17 @@ function ChangeOutline({
   diff,
   unit,
   lanes,
+  markers,
+  bounds,
   goneCovers,
 }: {
   view: "before" | "after";
   diff: LayoutDiff;
   unit: number;
   lanes: readonly Lane[];
+  /** Where A, B and X stand on this map, and the map's size: walk labels keep clear of them. */
+  markers: readonly Point[];
+  bounds: Point;
   /** The covers the fix removes outright. */
   goneCovers: readonly (readonly Point[])[];
 }) {
@@ -149,6 +156,13 @@ function ChangeOutline({
   const fresh = { walls: diff.addedWalls, covers: diff.addedCovers };
   const shown = view === "before" ? gone : fresh;
   const size = unit / 30;
+  // The marker discs, the ring round a moved marker and the old spot: no walk label covers them.
+  const keepouts: Keepout[] = [
+    ...markers.map((at) => ({ at, radius: (unit / 33) * 1.4 })),
+    ...diff.moved.map(({ from, to }) => ({ at: ghost ? to : from, radius: ring })),
+    ...(ghost ? diff.moved.map(({ from }) => ({ at: from, radius: (unit / 33) * 1.4 })) : []),
+  ];
+  const placed: Box[] = [];
   return (
     <g data-testid="change-outline" data-view={view} pointerEvents="none">
       {ghost && diff.moved.map(({ key, from, to }) => <OldSpot key={`old-${key}`} marker={key} from={from} to={to} unit={unit} />)}
@@ -221,11 +235,12 @@ function ChangeOutline({
       {lanes.map((lane, i) => {
         const text = walkLabel(lane);
         if (!text) return null;
-        // Each label sits on the side of its walk facing away from the other walk, so they do not cover each other.
-        const [x, py] = pointAlong(lane.points, 0.5);
         const other = lanes.find((l) => l !== lane && l.kind === "walk" && walkLabel(l));
-        const away = other && pointAlong(other.points, 0.5)[1] < py ? 1 : -1;
-        const y = py + away * size * 0.9;
+        // Each label starts on the side of its walk facing away from the other walk.
+        const side = other && pointAlong(other.points, 0.5)[1] < pointAlong(lane.points, 0.5)[1] ? 1 : -1;
+        const spot = labelSpot(lane.points, text, size, side, keepouts, placed, bounds);
+        placed.push(spot.box);
+        const [x, y] = spot.at;
         return (
           <text
             key={`label-${i}`}

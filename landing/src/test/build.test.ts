@@ -80,6 +80,8 @@ describe("built page", () => {
       let text = readFileSync(file, "utf8");
       if (file.endsWith(".html")) text = withoutLinkTargets(text);
       if (file.endsWith(".svg")) text = text.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "");
+      // three.js makes its canvas with createElementNS: a namespace name, not a request.
+      if (/\.m?js$/.test(file)) text = text.replace(/createElementNS\(`http:\/\/www\.w3\.org\/1999\/xhtml`/g, "");
       const hit = text.match(external);
       expect(hit?.[0], file.slice(out.length)).toBeUndefined();
     }
@@ -90,6 +92,15 @@ describe("built page", () => {
     for (const file of walk(out).filter((f) => /\.(js|mjs|html)$/.test(f))) {
       expect(readFileSync(file, "utf8"), file).not.toMatch(storage);
     }
+  });
+
+  it("keeps three.js and the replay files out of the first load", () => {
+    const entry = builtHtml().match(/<script[^>]*src="\.?\/?([^"]+\.js)"/)?.[1];
+    expect(entry).toBeDefined();
+    const code = readFileSync(join(out, entry!), "utf8");
+    expect(code).not.toMatch(/WebGLRenderer|GLTFLoader/);
+    expect(code).toMatch(/import\(/);
+    expect(builtHtml()).not.toMatch(/replay\/|modulepreload[^>]*viewer/);
   });
 
   it("ships the font licences next to the fonts", () => {

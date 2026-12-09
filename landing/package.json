@@ -19,8 +19,13 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/kalam": "^5.3.1",
     "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

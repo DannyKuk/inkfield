@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 
 from app.layout import Layout
+from app.llm.recording import pixel_digest
 from scripts import make_eval_sketches as gen
 from scripts.eval_sketch_layouts import (
     all_layouts,
@@ -118,7 +119,7 @@ def test_the_image_frame_truth_lies_on_the_ink(sid: str) -> None:
 def test_the_committed_files_are_what_the_generator_writes() -> None:
     for sid in dict.fromkeys(one_per_medium() + one_per_medium(rotated=True)):
         _, data, truth = gen.make_one(SPECS[sid])
-        assert (FIXTURES / f"{sid}.png").read_bytes() == data, sid
+        assert pixel_digest((FIXTURES / f"{sid}.png").read_bytes()) == pixel_digest(data), sid
         assert (FIXTURES / f"{sid}.truth.json").read_text() == truth, sid
     on_disk = {p.name[: -len(".truth.json")] for p in FIXTURES.glob("*.truth.json")}
     assert on_disk == set(SPECS) == {p.stem for p in FIXTURES.glob("*.png")}

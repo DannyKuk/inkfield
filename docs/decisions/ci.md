@@ -30,13 +30,13 @@
 
 **Decided 2026-12-09, #892.** The backend job never finished after CI came back on: it hit its 10-minute limit at about 64% of the tests. The cause is plain CPU, spread over the whole suite (no fixture or download stands out; the recorded bot games replay on Linux too): a runner has 4 cores where the Mac has 14, and each core is 2 to 4 times slower.
 
-- **Measured:** Mac, full suite 4 min 18 s (2086 s CPU, 14 cores, other work running). One runner, timeout raised: parallel pass 21 min 35 s, serial pass 52 s. Four jobs: pytest 3 min 49 s, 5 min 10 s, 7 min 9 s and 4 min 33 s; each job 4.5 to 7.4 min with setup (run 48335231513).
+- **Measured:** Mac, full suite 4 min 18 s (2086 s CPU, 14 cores, other work running). One runner, timeout raised: parallel pass 21 min 35 s, serial pass 52 s. Four jobs, two runs: pytest 3:49, 5:10, 7:09, 4:33 and 4:35, 4:06, 3:58, 5:49 (min:s, jobs 1 to 4); each job 4.2 to 7.4 min with setup (runs 48335231513 and 48337154586).
 - **How:** a matrix of four `backend` jobs; `TEST_SHARD=i/4` keeps every 4th collected test (`tests/conftest.py`), so heavy neighbours (parametrized cases, one file's slow tests) land in different jobs. Each job still runs `-n auto` on its 4 cores. `fail-fast: false`, so one red job doesn't cancel the others. Ruff and the serial pass run in job 1 only.
-- **Timeout 15 min:** about twice the slowest job. The measured run still had failing tests that end early (below), so a green suite takes somewhat longer.
+- **Timeout 15 min:** about twice the slowest job. The measured runs still had failing tests that end early (below), so a green suite takes somewhat longer.
 - **Not chosen:** only a longer timeout (one job would need about 25 min, and pushes to main a few minutes apart cancel each other first); marking the slow tests local-only (the time is spread, the top 100 tests are 44% of it, and it drops coverage).
 - **Also fixed for Linux:** the secret-scan eval's tests need `gitleaks` on `PATH` (the job installs it); two tests assumed the Mac's process start (a pool worker inheriting an environment variable, a child's stderr flushed before it is stopped).
 
-**Still failing on Linux (not this decision):** about 45 tests replay the sketch reader's Jev answers, keyed on the request, which holds the cutouts as PNG bytes. Pillow on the Mac compresses with zlib-ng, on Linux with zlib: the pixels are the same (checked on the runner), the bytes are not, so the key misses. One fix-run test misses a Luna recording for another reason, and one speed test (`test_check_is_fast_enough_for_live_editing`, 150 ms against 135) failed once under load.
+**Still failing on Linux (not this decision), 48 tests:** the sketch reader's Jev requests hold the cutouts as PNG bytes. Pillow on the Mac compresses with zlib-ng, on Linux with plain zlib: the pixels are the same (checked on the runner), the bytes are not. So 45 tests miss their recorded answer (the replay key hashes the request), and 3 compare PNG bytes directly (`test_the_recorded_letter_answers_replay` twice, `test_the_committed_files_are_what_the_generator_writes`). The recordings keep the whole request, so new keys can be computed without model calls. Seen once each and not again: a fix-run test missing a Luna recording, and a speed test (`test_check_is_fast_enough_for_live_editing`, 150 ms against 135).
 
 ## Test speed
 

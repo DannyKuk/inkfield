@@ -162,11 +162,18 @@
   html {
     @apply font-sans;
   }
-  /* From 1280 px the type and every rem width grow with the window, up to 19px. */
+  /* From 1280 px the type and every rem width grow with the window, up to 19px; the height term keeps a laptop screen small. */
   @media (min-width: 80rem) {
     html {
-      font-size: clamp(16px, calc(16px + (100vw - 1280px) * 0.006), 19px);
+      font-size: clamp(15px, min(calc(16px + (100vw - 1280px) * 0.006), calc(15px + (100vh - 760px) * 0.0075)), 19px);
     }
+  }
+  /* Tailwind v4 no longer sets the hand on buttons. */
+  :is(button, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"], summary, select, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="file"]) {
+    cursor: pointer;
+  }
+  :is(button, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"], select, input):is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
   }
   h1,
   h2,

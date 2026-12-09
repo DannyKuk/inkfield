@@ -617,7 +617,7 @@ test("a moved spawn: before rings the old spot, after outlines it with an arrow 
 });
 
 test("a move shorter than the marker shows the outline alone, with no arrow", () => {
-  const { before, after } = round1.options[0];
+  const { before } = round1.options[0];
   const [x, y] = before.markers.spawn_b;
   const nudged = { ...before, markers: { ...before.markers, spawn_b: [x + 0.4, y] as [number, number] } };
   const { container } = render(<ChangeMap view="after" before={before} after={nudged} />);

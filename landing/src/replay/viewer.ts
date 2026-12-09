@@ -48,6 +48,7 @@ export interface ViewerOptions {
 const FOV_DEG = 40;
 const TILT = 0.95; // radians from straight down
 const PIN_TOP_M = 6;
+const NIGHT_SKY = "#26354d";
 
 /** The drawn part of the maps (walls, cover, markers), which the camera keeps in view; the paper around it may leave the frame. */
 function contentBox(layouts: Layout[]): Box3 {
@@ -64,10 +65,11 @@ function contentBox(layouts: Layout[]): Box3 {
   if (box.isEmpty()) box.set(new Vector3(0, 0, 0), new Vector3(80, PIN_TOP_M, 60));
   return box;
 }
+
 // The industrial look as the app lights it, light and dark.
 const LIGHTS = {
   light: { sky: "#e4ecf6", ground: "#7d766a", hemi: 0.9, sun: "#fff1dc", sunIntensity: 2.2 },
-  dark: { sky: "#5f78a6", ground: "#2a2a30", hemi: 0.8, sun: "#a9bdf0", sunIntensity: 1.2 },
+  dark: { sky: "#5f78a6", ground: "#2a2a30", hemi: 1.1, sun: "#a9bdf0", sunIntensity: 1.6 },
 };
 
 /** Throws when the browser has no WebGL; the panel then plays its steps without the model. */
@@ -233,7 +235,8 @@ export function createViewer(host: HTMLElement, options: ViewerOptions): Viewer 
         clear();
         shownKey = key;
         lights(options.dark());
-        scene.background = sky.set(view.sky);
+        // The run's sky by day; the blueprint page gets the night horizon.
+        scene.background = sky.set(options.dark() ? NIGHT_SKY : view.sky);
         scene.add(model);
         draw();
       },

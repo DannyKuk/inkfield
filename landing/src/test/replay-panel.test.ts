@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Replay } from "../replay/data.ts";
 import { motionFor } from "../replay/motion.ts";
-import { createPanel, describeView, type Panel } from "../replay/panel.ts";
+import { createPanel, describeView, type Panel, type PanelOptions } from "../replay/panel.ts";
 import type { Clock } from "../replay/player.ts";
 import type { View } from "../replay/steps.ts";
 import type { Viewer } from "../replay/viewer.ts";
@@ -14,7 +14,7 @@ const replay = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../publi
 // Steps move only when the test says so.
 const stillClock: Clock = { set: () => 0, clear: () => undefined };
 
-function mount(createViewer: ((...args: never[]) => Viewer) | null = null) {
+function mount(createViewer: PanelOptions["createViewer"] = null) {
   const root = document.createElement("div");
   document.body.append(root);
   const panel = createPanel(root, replay, { base: "replay/", createViewer, clock: stillClock });

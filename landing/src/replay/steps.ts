@@ -47,8 +47,8 @@ export interface Beat {
 
 // A calm pace: longer text stays longer.
 function dwell(beat: Omit<Beat, "ms">): number {
-  const words = [beat.headline, ...beat.lines, ...(beat.rules ?? []).map((r) => r.name)].join(" ").split(/\s+/).length;
-  return Math.min(11_000, Math.max(5_000, 2_500 + words * 160));
+  const words = [beat.headline, ...beat.lines, ...(beat.rules ?? []).flatMap((r) => [r.name, r.explanation])].join(" ").split(/\s+/).length;
+  return Math.min(14_000, Math.max(5_000, 2_500 + words * 160));
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

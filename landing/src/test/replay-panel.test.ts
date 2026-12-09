@@ -57,6 +57,24 @@ describe("replay panel", () => {
     expect(document.activeElement?.textContent).toBe("Fair (borderline)");
   });
 
+  it("keeps focus on Next step while it steps, and hands it to the step when Next turns off", () => {
+    const { root, panel, button } = mount();
+    open = panel;
+    const next = button("Next step")!;
+    next.focus();
+    next.click();
+    next.click();
+    expect(root.dataset.step).toBe("check");
+    expect(document.activeElement).toBe(next);
+    while (root.dataset.step !== "round-1") next.click();
+    next.click();
+    expect(document.activeElement?.textContent).toBe("Approve");
+    button("Skip this round")!.click();
+    while ((root.dataset.step as string) !== "scene") button("Next step")!.click();
+    expect(button("Next step")?.disabled).toBe(true);
+    expect(document.activeElement?.tagName).toBe("H3");
+  });
+
   it("does not take focus from elsewhere on the page", () => {
     const outside = document.createElement("a");
     outside.href = "#evals";
@@ -111,14 +129,14 @@ describe("replay panel", () => {
   });
 
   it("gives the 3D view a text alternative per step, naming the change", () => {
-    const view = document.body.querySelector(".replay-view");
+    const view = document.body.querySelector(".replay-picture");
     expect(view).toBeNull();
     expect(describeView({ kind: "ink", map: "approve_round2_move_x", before: "as_read" }, replay.maps)).toContain("Marked in pink: X moved.");
     expect(describeView({ kind: "ink", map: "skip_round3_add_cover", before: "as_read" }, replay.maps)).toContain("a low cover added");
     const { root, panel } = mount();
     open = panel;
-    expect(root.querySelector(".replay-view")?.getAttribute("role")).toBe("img");
-    expect(root.querySelector(".replay-view")?.getAttribute("aria-label")).toContain("whiteboard photo");
+    expect(root.querySelector(".replay-picture")?.getAttribute("role")).toBe("img");
+    expect(root.querySelector(".replay-picture")?.getAttribute("aria-label")).toContain("whiteboard photo");
   });
 });
 

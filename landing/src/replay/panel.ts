@@ -99,9 +99,11 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     height: "1125",
     decoding: "async",
   });
-  const hint = h("span", { class: "replay-hint" });
+  const hint = h("span", { class: "replay-hint", "aria-hidden": "true" });
   const status = h("span", { class: "replay-status", role: "status" });
-  const view = h("div", { class: "replay-view", role: "img", tabindex: "0" }, canvasHost, photo, hint, status);
+  // The picture is one image to a screen reader; the loading note stays outside it, so it is read out.
+  const picture = h("div", { class: "replay-picture", role: "img", tabindex: "0" }, canvasHost, photo);
+  const view = h("div", { class: "replay-view" }, picture, hint, status);
   const text = h("div", { class: "replay-text" });
   const live = h("p", { class: "visually-hidden", "aria-live": "polite" });
   root.append(
@@ -200,10 +202,14 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     return { heading, approve };
   }
 
-  // Focus follows the run only when the visitor is with the panel, so autoplay never pulls the page.
-  const withPanel = () => {
+  const focusIn = () => {
     const active = document.activeElement;
-    if (active && active !== document.body && root.contains(active)) return true;
+    return !!active && active !== document.body && root.contains(active);
+  };
+  // Focus follows the run only when the visitor is with the panel, so autoplay never pulls the page.
+  const withPanel = (hadFocus: boolean) => {
+    if (hadFocus) return true;
+    const active = document.activeElement;
     if (active && active !== document.body) return false;
     const box = root.getBoundingClientRect();
     return box.bottom > 0 && box.top < (window.innerHeight || 0);
@@ -213,13 +219,13 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
   function render(state: PlayerState) {
     const beat = state.beat;
     current = beat;
+    const hadFocus = focusIn();
     renderStages(beat);
     const { heading, approve } = renderText(state, beat);
     const showsPhoto = beat.view.kind === "photo";
     photo.hidden = !showsPhoto;
     canvasHost.hidden = showsPhoto;
-    view.classList.toggle("replay-scene", beat.view.kind === "scene");
-    view.setAttribute("aria-label", describeView(beat.view, replay.maps));
+    picture.setAttribute("aria-label", describeView(beat.view, replay.maps));
     const v = beat.view;
     hint.textContent = v.kind === "photo" ? "The photo" : v.kind === "scene" ? `${cap(v.theme)} theme · drag to turn` : "Ink model · drag to turn";
     hint.hidden = !viewer && !showsPhoto;
@@ -231,8 +237,10 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     pause.setAttribute("aria-pressed", String(state.paused));
     live.textContent = `${beat.eyebrow}. ${beat.headline}.`;
     root.dataset.step = beat.id;
-    if (approve && withPanel()) approve.focus({ preventScroll: true });
-    else if (focusHeading) heading.focus({ preventScroll: true });
+    // A control that went away or turned off (Approve, Next at the end) hands focus to the new step.
+    const lost = hadFocus && (!focusIn() || (document.activeElement as HTMLButtonElement).disabled === true);
+    if (approve && withPanel(hadFocus)) approve.focus({ preventScroll: true });
+    else if (focusHeading || lost) heading.focus({ preventScroll: true });
     focusHeading = false;
   }
 
@@ -245,12 +253,9 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     player.choose(choice);
   }
   pause.addEventListener("click", () => player.setPaused(!player.state().paused));
-  next.addEventListener("click", () => {
-    focusHeading = root.contains(document.activeElement);
-    player.next();
-  });
+  next.addEventListener("click", () => player.next());
   again.addEventListener("click", () => player.again());
-  view.addEventListener("keydown", (event) => {
+  picture.addEventListener("keydown", (event) => {
     const step = event.key === "ArrowLeft" ? -15 : event.key === "ArrowRight" ? 15 : 0;
     if (!step || !viewer) return;
     event.preventDefault();
@@ -262,7 +267,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
   reduced?.addEventListener("change", onMotion);
   scheme?.addEventListener("change", onScheme);
 
-  // Plays and draws only while the panel is on screen and the tab is open.
+  // Plays and draws only while part of the panel is above the lower third of the screen and the tab is open.
   let onScreen = typeof IntersectionObserver === "undefined";
   const seen = () => {
     const visible = onScreen && document.visibilityState !== "hidden";
@@ -277,7 +282,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
             onScreen = entries.some((e) => e.isIntersecting);
             seen();
           },
-          { threshold: 0.25 },
+          { rootMargin: "0px 0px -35% 0px" },
         );
   watcher?.observe(root);
   document.addEventListener("visibilitychange", seen);

@@ -419,6 +419,10 @@ h1 {
 .replay-view:active {
   cursor: grabbing;
 }
+.replay-picture:focus-visible {
+  outline-offset: -4px;
+}
+.replay-picture,
 .replay-canvas,
 .replay-canvas canvas,
 .replay-photo {

@@ -95,9 +95,9 @@ Decided in #852. The "One saved run. You make the call." section plays the white
 
 **Steps** (one per saved step; the reader's question is told in the Read step):
 
-| | Shared | then Approve | then Skip |
-|---|---|---|---|
-| | photo, read, check, playtest, round 1 (no safe change), round 2 card (waits) | re-test of the moved X, round 3 (low cover, approved as saved), re-test, scene | round 3 (low cover), re-test, round 4 (no safe change), scene |
+| Shared | then Approve | then Skip |
+|---|---|---|
+| photo, read, check, playtest, round 1 (no safe change), round 2 card (waits) | re-test of the moved X, round 3 (low cover, approved as saved), re-test, scene | round 3 (low cover), re-test, round 4 (no safe change), scene |
 
 Each step shows the ink model of the map its saved step names (`map`); the card shows the map as it is, and the change appears only on the step after Approve. A change (round 2's moved X, round 3's cover) is marked in the app's change colour (`--change`, magenta): a faded marker where X stood, a dashed line, a ring and a faint disc where it is now, the added cover outlined and ringed. The marks draw over the walls, so a cover behind one still shows. The `.glb` is only the last step's themed scene.
 
@@ -106,12 +106,13 @@ Each step shows the ink model of the map its saved step names (`map`); the card 
 **Decisions.**
 
 - *Lazy:* the JSON, the photo and the three.js chunk (about 700 kB, 177 kB gzipped) load when the panel is within 200 px of the screen; a `.glb` loads after the choice, only the chosen one. The first load stays at the page's own script (about 6 kB gzipped). On a tall window the panel sits right under the hero, so it loads at once there.
-- *Off screen:* the step timer and the drawing stop while the panel is out of view or the tab is hidden, so nobody misses a step.
-- *Pace:* 5 to 11 s a step, longer for longer text. Pause and Next step for everyone (auto-advancing content needs a pause), both off at the card.
+- *When it plays:* the step timer runs only while part of the panel is above the lower third of the screen and the tab is open, so a visitor still reading the hero (the panel peeking in under it) does not miss the start. Drawing stops while the panel is off screen.
+- *Pace:* 5 to 14 s a step, longer for longer text. Pause and Next step for everyone (auto-advancing content needs a pause), both off at the card.
 - *Reduced motion:* no auto-rotate and no gliding after a drag; the camera never moves on its own (there are no camera tweens at all). The steps still advance: changing text is not motion, and Pause and Next step are there.
-- *Focus:* when the card comes, focus goes to Approve only if the visitor is with the panel (focus inside it, or nothing focused and the panel on screen), without scrolling. After the click it goes to the next step's heading. The 3D view is `role="img"` with a text alternative per step that names the change; the step text and numbers are real text, and a polite live line reads each step's title.
+- *Focus:* when the card comes, focus goes to Approve only if the visitor is with the panel (focus inside it, or nothing focused and the panel on screen), without scrolling. After the click, or when Next step turns off at the end, it goes to the step's heading; otherwise it stays on Next step. The loading note sits outside the picture, so it is read out. The 3D view is `role="img"` with a text alternative per step that names the change; the step text and numbers are real text, and a polite live line reads each step's title. The left and right arrow keys turn the focused model.
 - *Phone:* a vertical swipe on the model scrolls the page (`touch-action: pan-y`); a sideways drag turns it. Zoom and pan are off. The camera fits the drawn part of the map at every turn, so auto-rotate never cuts it off.
 - *Numbers in the app's words:* "A wins 52.5% over both arrangements", then bars for "Over both arrangements", "Team A wins" and "Sides swapped" with the fair band shaded and the value before the change; headlines and bot lines are the JSON's `verdict_text` and `bots.explanation`.
 - *No WebGL:* the steps, text and card still play; the view says the model needs WebGL.
+- *Dark mode:* the scene uses the run's `sky` only in light mode; on the blueprint page it gets a night horizon and the app's dark industrial lights.
 - *Build:* three.js tests URLs with regex literals such as `/^https?:\/\//`; a small build step writes them `\/{2}` (same match) so they don't look like links to the origin test. The test skips the XHTML namespace in three's `createElementNS` call: a name, not a request. A new test checks the first script has no three.js and no replay file.
 - *Seam for the bot round (#853):* the playtest step carries `watch` (`bot-round.json`) from the data; nothing plays it yet.

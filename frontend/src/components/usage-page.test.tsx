@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { spendLine, type Totals, type UsageReport } from "@/lib/usage";
@@ -102,4 +104,22 @@ test("the spend line scales to the dearest day", () => {
     [100, 0],
   ]);
   expect(spendLine([], 100, 50)).toEqual([]);
+});
+
+test("no file of the showcase links to the usage page", () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(tsx?|mdx?)$/.test(name) && !name.includes(".test.")) files.push(path);
+    }
+  };
+  const src = join(__dirname, "..");
+  walk(join(src, "components", "showcase"));
+  walk(join(src, "lib", "showcase"));
+  for (const name of readdirSync(join(src, "app"))) if (name.includes(".showcase.")) files.push(join(src, "app", name));
+  expect(files.length).toBeGreaterThan(3);
+  const linking = files.filter((f) => /["'`]\/usage\b/.test(readFileSync(f, "utf8")));
+  expect(linking).toEqual([]);
 });

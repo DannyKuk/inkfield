@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -29,7 +30,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={buttonVariants({ variant: active ? "secondary" : "outline", size: "sm" })}
+              className={cn(buttonVariants({ variant: active ? "default" : "outline", size: "sm" }))}
             >
               {label}
             </Link>

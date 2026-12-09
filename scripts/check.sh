@@ -2,13 +2,13 @@
 # Runs locally what CI runs (docs/decisions/ci.md);
 # .githooks/pre-push calls this before every push.
 #   scripts/check.sh                      all parts
-#   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend)
+#   scripts/check.sh secrets backend      only these parts (secrets, backend, frontend, landing)
 # The secret scan covers the whole history; the pre-push hook sets MAP_PROTOTYPER_SECRETS_SINCE=<commit>
 # to scan only the commits after it.
 # A part whose folder doesn't exist yet is skipped. Secret findings print rule, file and line only.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-[[ $# -eq 0 ]] && set -- secrets backend frontend
+[[ $# -eq 0 ]] && set -- secrets backend frontend landing
 
 secrets() {
   if ! command -v gitleaks >/dev/null; then
@@ -69,10 +69,26 @@ frontend() {
   echo "frontend: ok"
 }
 
+landing() {
+  [[ -f landing/package.json ]] || { echo "landing: skipped (no landing/ yet)"; return 0; }
+  (
+    cd landing
+    want=$(tr -dc '0-9' <.nvmrc); have=$(node -p 'process.versions.node.split(".")[0]')
+    if [[ $want != "$have" ]]; then
+      echo "landing: needs Node $want, found Node $have (open a new terminal or fix PATH)" >&2; exit 1
+    fi
+    if [[ ! -f node_modules/.package-lock.json || package-lock.json -nt node_modules/.package-lock.json ]]; then
+      npm ci --no-audit --no-fund --loglevel=error
+    fi
+    npm run typecheck && npm test && npm run build
+  )
+  echo "landing: ok"
+}
+
 for part in "$@"; do
   case $part in
-    secrets | backend | frontend) "$part" ;;
+    secrets | backend | frontend | landing) "$part" ;;
     recorded) echo "recorded: replays run with the backend tests now" ;; # an older pre-push hook still asks for it
-    *) echo "check: unknown part '$part' (secrets, backend, frontend)" >&2; exit 2 ;;
+    *) echo "check: unknown part '$part' (secrets, backend, frontend, landing)" >&2; exit 2 ;;
   esac
 done

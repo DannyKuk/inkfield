@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Inkfield: your sketch, built and played</title>
+    <meta
+      name="description"
+      content="Draw a shooter map on paper. Inkfield turns it into 3D, lets bots playtest it, and proposes changes that the bots test and you approve. Nothing changes until you approve it."
+    />
+    <link rel="icon" type="image/svg+xml" href="/logo-light.svg" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="site-header">
+      <a class="brand" href="#top">
+        <img class="logo-light" src="/logo-light.svg" alt="" width="30" height="30" />
+        <img class="logo-dark" src="/logo-dark.svg" alt="" width="30" height="30" />
+        <span>Inkfield</span>
+      </a>
+      <nav aria-label="Page">
+        <a href="#how">How it works</a>
+        <a href="#never">What it never does</a>
+        <a href="#evals">Evals</a>
+        <a class="btn btn-small" href="{{repo}}">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section id="top" class="hero wrap">
+        <div class="hero-copy">
+          <p class="eyebrow">Shooter map prototyping, from paper</p>
+          <h1>Your sketch, <span class="hand">built</span> and played.</h1>
+          <p class="lead">
+            Draw a shooter map on paper. Inkfield turns it into 3D and lets bots play it {{roundsTotal}} rounds. It
+            proposes changes, the bots test them, and nothing on your map changes until you approve it.
+          </p>
+          <p class="actions">
+            <a class="btn btn-primary" href="#replay">Watch a saved run</a>
+            <a class="btn" href="{{repo}}">Read the code on GitHub</a>
+          </p>
+        </div>
+        <figure class="hero-figure">
+          <img
+            src="/hero.webp"
+            width="1800"
+            height="1012"
+            alt="Inkfield with a map open: the plan and its rules on the left, the map as an ink 3D model in the middle, the bots' verdict and the round history on the right."
+          />
+          <figcaption class="hand note">from a whiteboard photo</figcaption>
+        </figure>
+      </section>
+
+      <section id="replay" class="wrap" aria-labelledby="replay-title">
+        <div class="section-head">
+          <h2 id="replay-title">One saved run. You make the call.</h2>
+          <p class="muted">A real recorded run, played back. No model is called.</p>
+        </div>
+        <div id="replay-root" class="replay-slot"></div>
+      </section>
+
+      <section id="how" class="wrap" aria-labelledby="how-title">
+        <h2 id="how-title">One map, start to end</h2>
+        <ol class="steps">
+          <li class="card">
+            <span class="mono step-no">01</span>
+            <b>Read</b>
+            <span>Code reads the walls and marks in your photo. A small model only checks which letter a mark is. Unsure? It asks you.</span>
+          </li>
+          <li class="card">
+            <span class="mono step-no">02</span>
+            <b>Check</b>
+            <span>{{rules}} map rules, in plain words: spawns far apart, no spawn camping, passages wide enough.</span>
+          </li>
+          <li class="card">
+            <span class="mono step-no">03</span>
+            <b>Playtest</b>
+            <span>Bots play {{rounds}} rounds each way. Fair means each side wins {{fairLow}} to {{fairHigh}}%.</span>
+          </li>
+          <li class="card">
+            <span class="mono step-no">04</span>
+            <b>Fix rounds</b>
+            <span>Spawns first, walls last. An agent proposes, code validates, bots test, you approve or skip.</span>
+          </li>
+          <li class="card">
+            <span class="mono step-no">05</span>
+            <b>Scene</b>
+            <span>Blender builds it in a theme. Walk through it in the browser, export it as .glb.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section id="never" class="wrap" aria-labelledby="never-title">
+        <h2 id="never-title">What Inkfield never does</h2>
+        <ul class="never">
+          <li><b>Change your drawing without asking.</b> Every change is a card you approve.</li>
+          <li><b>Follow text written in a sketch.</b> A note on the paper is ink, not an instruction.</li>
+          <li><b>Keep where your photo was taken.</b> Metadata is stripped before anything reads it.</li>
+          <li><b>Let a model guess what code can check.</b> Code reads the walls, checks the rules and runs the bots; a small model only checks letters.</li>
+          <li><b>Call it fair without bots.</b> {{rounds}} rounds each way, every time.</li>
+          <li><b>Call a model in tests.</b> Answers are recorded once and replayed.</li>
+        </ul>
+      </section>
+
+      <section id="evals" class="wrap" aria-labelledby="evals-title">
+        <h2 id="evals-title">Measured, not promised</h2>
+        <p class="muted section-sub">
+          Each number links to its eval report. All of them are in the
+          <a href="{{overview}}">evals overview</a>.
+        </p>
+        <ul class="eval-grid">
+          {{evalCards}}
+        </ul>
+        <p class="muted misses">{{misses}}</p>
+      </section>
+
+      <section id="film" class="wrap film" aria-labelledby="film-title">
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="/film-poster.webp"
+          width="1280"
+          height="720"
+          aria-label="Inkfield launch film: a whiteboard sketch becomes a fair, themed 3D map"
+        >
+          <source src="/inkfield.mp4" type="video/mp4" />
+          Your browser can't play the film here. The film is at
+          <a href="inkfield.mp4">the film file</a>.
+        </video>
+        <div class="film-copy">
+          <h2 id="film-title">Watch it in a minute</h2>
+          <p class="lead">A paper sketch becomes a fair, themed map, in about a minute of film.</p>
+          <h3 class="eyebrow">Built with</h3>
+          <p class="built">
+            Python, FastAPI, LangGraph, OpenCV, SQLite · Blender, headless · Next.js, three.js · models via
+            OpenRouter, recorded and replayed · Docker
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <p>
+          Built by <a href="{{authorUrl}}">{{authorName}}</a>. Open source under the MIT licence.
+        </p>
+        <nav aria-label="Footer">
+          <a href="{{repo}}">GitHub</a>
+          <a href="{{docsShort}}">Inkfield in short</a>
+          <a href="{{setup}}">Set it up</a>
+          <a href="{{legalUrl}}">Legal notice</a>
+          <a href="{{privacyUrl}}">Privacy</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

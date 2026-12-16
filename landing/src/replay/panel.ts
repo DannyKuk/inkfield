@@ -108,6 +108,7 @@ export function createPanel(root: HTMLElement, replay: Replay, options: PanelOpt
     alt: "",
     width: "1500",
     height: "1125",
+    loading: "lazy",
     decoding: "async",
   });
   const hint = h("span", { class: "replay-hint", "aria-hidden": "true" });

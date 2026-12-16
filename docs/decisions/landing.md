@@ -51,10 +51,10 @@ The replay panel (#852, [below](#replay-panel)) and its recorded files (`landing
 
 ## Hero
 
-The hero shows the whiteboard photo small (17% of the app image's width, 100 to 220 px, tilted, overlapping its bottom-left corner) with a "your sketch -> Inkfield" caption (on a phone the caption wraps beside the photo and the photo sits 14 px in, so they never overlap down to 320 px), so the sketch-to-app idea reads at a glance. `landing/public/hero-photo.webp` is 480x360, 7.6 kB, made from the metadata-free `replay/whiteboard.png` (the source stays untouched). To redo it:
+The hero shows the whiteboard photo small (17% of the app image's width, 100 to 220 px, tilted, overlapping its bottom-left corner) with a "your sketch -> Inkfield" caption (on a phone the caption wraps beside the photo and the photo sits 14 px in, so they never overlap down to 320 px), so the sketch-to-app idea reads at a glance. `landing/public/hero-photo.webp` is 480x360, 7.6 kB, made from the metadata-free `docs/samples/whiteboard-sketch.png` (the source stays untouched). To redo it:
 
 ```
-cwebp -q 75 -resize 480 360 -metadata none -m 6 landing/public/replay/whiteboard.png -o landing/public/hero-photo.webp
+cwebp -q 75 -resize 480 360 -metadata none -m 6 docs/samples/whiteboard-sketch.png -o landing/public/hero-photo.webp
 ```
 
 ## Replay data
@@ -65,7 +65,7 @@ The replay panel plays the whiteboard photo's saved run from static files in `la
 |---|---|
 | `whiteboard.json` | the whole run: maps, steps shared by both choices, then each choice's own steps and its final numbers (19 KB) |
 | `bot-round.json` | the frames of one recorded bot round, the shape of the app's round frames plus `map`, `arrangement`, `team_at_spawn_a`, `team_at_spawn_b`, `winner_team` (23 KB) |
-| `whiteboard.png` | the photo, no metadata chunks |
+| `whiteboard.webp` | the photo as WebP (quality 82, 52 KB; the PNG was 1.4 MB, three quarters of a first visit), no metadata chunks, lazy-loaded |
 | `approve-industrial.glb`, `skip-industrial.glb` | the Industrial scene of each choice's final map |
 
 **Source and script.** `landing/replay-source/whiteboard/{option_1,skip}.json` are the saved paths cut down to what the replay reads (the run's events, stage rows, kill maps, the other rounds' frames and the photo crops inside the reader question are dropped; no number is changed). `landing/replay-source/manifest.json` pins the photo and scenes by size and hash and records the commit they came from. `backend/scripts/make_replay_data.py` has two commands:
@@ -73,7 +73,7 @@ The replay panel plays the whiteboard photo's saved run from static files in `la
 - `cd backend && uv run python -m scripts.make_replay_data` builds `landing/public/replay/*.json` from the source. Works without the demo branch.
 - `... make_replay_data import <git ref>` re-cuts the source and copies the photo and scenes from a ref that holds `demo/seed/whiteboard/`. The ref this data came from, `issue-822-interactive-demo`, was deleted on 2026-12-09, so the current files can't be re-cut; a re-import needs the paths recorded again under `demo/seed/whiteboard/`. `manifest.json` still names that branch and commit as where the files came from.
 
-`backend/tests/test_replay_data.py` rebuilds the files and compares them byte for byte, checks each number against the source, pins the headline numbers, checks size, host paths, keys, embedded images and the photo's PNG chunks.
+`backend/tests/test_replay_data.py` rebuilds the files and compares them byte for byte, checks each number against the source, pins the headline numbers, checks size, host paths, keys, embedded images and the photo's WebP chunks and size (under 200 KB).
 
 **Numbers.** All are shares of decided rounds in percent, one decimal (the app's rounding). `normal` is team A's share with team A at spawn A, as drawn. `swapped` is team A's share with the sides swapped (team A at spawn B). `both` is not team A's share: it is spawn A's side over both arrangements, whichever team stood there (`spawn_a_win_rate`). A map "leans A" when `both` is above 55 and "leans B" when it is below 45. "Fair" needs all three inside 45-55 (`is_fair`). Wording follows the app: rule 12 reads "Bots: leans A, 64.2%" and the verdict "Leans A"; both get " (borderline)" when the playtest says another run could flip the result. A card's `after` is the fix search's own test of the change; a `retest` is the full playtest after Approve, so the two differ a little.
 

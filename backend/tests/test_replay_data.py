@@ -21,7 +21,8 @@ HOST_PATH = re.compile(
 )
 SECRET = re.compile(rb"sk-[A-Za-z0-9_-]{8}|api[_-]?key|OPENROUTER|Bearer |BEGIN [A-Z ]*PRIVATE")
 IMAGE_DATA = re.compile(rb"data:image")
-PNG_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
+WEBP_CHUNKS = {b"VP8 ", b"VP8L", b"VP8X", b"ALPH"}
+PHOTO_LIMIT = 200_000
 
 
 def load(path: Path) -> Any:
@@ -227,16 +228,18 @@ def test_no_host_path_key_or_image_data_in_any_file() -> None:
                 assert not pattern.search(data), f"{rule} in {path.relative_to(folder)}"
 
 
-def test_photo_has_no_metadata_chunks() -> None:
+def test_photo_is_small_webp_without_metadata_chunks() -> None:
     data = (OUT / replay.PHOTO).read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n"
-    names, i = [], 8
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert struct.unpack("<I", data[4:8])[0] == len(data) - 8
+    names, i = [], 12
     while i < len(data):
-        size, name = struct.unpack(">I4s", data[i : i + 8])
+        name, size = struct.unpack("<4sI", data[i : i + 8])
         names.append(name)
-        i += 12 + size
-    assert i == len(data) and names[-1] == b"IEND" and names.count(b"IEND") == 1
-    assert set(names) <= PNG_CHUNKS, sorted(set(names) - PNG_CHUNKS)
+        i += 8 + size + size % 2
+    assert i == len(data)
+    assert set(names) <= WEBP_CHUNKS, sorted(set(names) - WEBP_CHUNKS)
+    assert len(data) < PHOTO_LIMIT, len(data)
 
 
 def test_scenes_hold_no_external_files_or_metadata() -> None:

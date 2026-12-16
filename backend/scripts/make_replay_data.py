@@ -9,11 +9,14 @@ branch is gone; `import` re-cuts that source from the saved paths in a ref.
 
 import argparse
 import hashlib
+import io
 import json
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+from PIL import Image
 
 from app.agent.playtest_stage import FAIR_BAND, is_fair
 
@@ -25,7 +28,7 @@ SCHEMA = 1
 
 # Output choice id -> the saved path's file name.
 CHOICES = {"approve": "option_1", "skip": "skip"}
-PHOTO = "whiteboard.png"
+PHOTO = "whiteboard.webp"
 SCENES = {"approve": "approve-industrial.glb", "skip": "skip-industrial.glb"}
 # Binary output file -> where `import` finds it under SEED.
 BINARIES = {
@@ -197,6 +200,14 @@ def git_show(ref: str, path: str) -> bytes:
     ).stdout
 
 
+def to_webp(png: bytes) -> bytes:
+    """The photo as WebP without metadata: as PNG it was most of the page's weight."""
+    out = io.BytesIO()
+    with Image.open(io.BytesIO(png)) as image:
+        image.convert("RGB").save(out, "WEBP", quality=82, method=6)
+    return out.getvalue()
+
+
 def import_source(ref: str, source: Path = SOURCE, out: Path = OUT) -> None:
     """Writes the trimmed paths and the manifest; copies the photo and scenes to the output."""
     (source / "whiteboard").mkdir(parents=True, exist_ok=True)
@@ -207,6 +218,8 @@ def import_source(ref: str, source: Path = SOURCE, out: Path = OUT) -> None:
     files = {}
     for target, member in BINARIES.items():
         data = git_show(ref, f"{SEED}/{member}")
+        if target == PHOTO:
+            data = to_webp(data)
         (out / target).write_bytes(data)
         files[target] = {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
     commit = subprocess.run(

@@ -9,9 +9,11 @@
 
 <p align="center"><b>Sketch a shooter map. Bots playtest it, an agent proposes fixes you approve, and you walk the result in 3D.</b></p>
 
-<p align="center"><a href="https://inkfield.dkwebsite.de">inkfield.dkwebsite.de</a>: watch a saved run in 3D</p>
-
-<p align="center"><a href="https://showcase.turingcollege.com/project/d714dffa-bec6-45d4-8563-e1b7c533ea6d">Project page on the showcase</a></p>
+<p align="center">
+  <a href="https://inkfield.dkwebsite.de"><img alt="Watch a saved run in 3D" src="https://img.shields.io/badge/Watch_a_run_in_3D-33379b?style=for-the-badge"></a>
+  <a href="https://showcase.turingcollege.com/project/d714dffa-bec6-45d4-8563-e1b7c533ea6d"><img alt="Project showcase" src="https://img.shields.io/badge/Project_showcase-5b60c9?style=for-the-badge"></a>
+  <a href="https://www.turingcollege.com/blog/ai-engineering-capstone-project-inkfield"><img alt="Read the blog post" src="https://img.shields.io/badge/Read_the_blog_post-5b60c9?style=for-the-badge"></a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
